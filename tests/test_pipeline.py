@@ -1,0 +1,51 @@
+import pytest
+
+from b2_face_anonymize import pipeline as pl
+from b2_face_anonymize.config import ConfigError
+from b2_face_anonymize.storage import Upload
+
+L = pl.Layout("fleet/")
+
+
+def test_layout_matches_the_card():
+    assert L.raw("depot-a", "2026-01-02", "cam.mp4") == "fleet/raw/depot-a/2026-01-02/cam.mp4"
+    assert L.raw("depot-a") == "fleet/raw/depot-a/"
+    assert L.anonymized("r1", "depot-a/2026-01-02/cam.mp4") == "fleet/anonymized/r1/depot-a/2026-01-02/cam.mp4"
+    assert L.reports("r1") == "fleet/reports/r1/"
+
+
+@pytest.mark.parametrize("key", [
+    "fleet/raw/depot-a/2026-01-02/../../anonymized/x.mp4",
+    "fleet/raw/depot-a/x.mp4",
+    "fleet/raw/Depot A/2026-01-02/x.mp4",
+    "fleet/raw/depot-a/2026-01-02/sub/x.mp4",
+    "other/raw/depot-a/2026-01-02/x.mp4",
+])
+def test_raw_keys_outside_the_layout_are_rejected(key):
+    """Negative test: object names from the bucket never become paths outside the layout."""
+    with pytest.raises(ConfigError):
+        L.rel_from_raw(key)
+
+
+def test_ledger_records_exact_keys_per_root(clean_env):
+    a, b = pl.Ledger("fleet/run-1/"), pl.Ledger("fleet/run-2/")
+    a.record(Upload("fleet/run-1/raw/s/2026-01-01/x.mp4", 1, "h", "v1", 0))
+    assert [e["key"] for e in a.entries()] == ["fleet/run-1/raw/s/2026-01-01/x.mp4"]
+    assert b.entries() == []
+    a.remove()
+    assert a.entries() == []
+
+
+def test_cleanup_without_a_ledger_deletes_nothing(clean_env, capsys):
+    assert pl.cleanup(pl.Layout("fleet/run-3/")) == 0
+
+
+@pytest.mark.parametrize("threshold,part", [(16, 4), (5, 8)])
+def test_upload_sizes_keep_multipart_to_two_or_more_parts(threshold, part):
+    with pytest.raises(ConfigError):
+        pl._sizes(threshold, part)
+
+
+def test_presigned_links_are_redacted_by_default():
+    assert pl.redact("https://s3.ab-fake-001.backblazeb2.com/b/k.mp4?query=abc") == \
+        "https://s3.ab-fake-001.backblazeb2.com/b/k.mp4?<signature>"

@@ -1,0 +1,172 @@
+"""b2-face-anonymize: blur faces in raw fleet footage stored in Backblaze B2 and deliver an
+anonymized release through presigned links. Results go to stdout, progress to stderr."""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+
+from . import pipeline as pl
+from .config import ConfigError, SampleError, default_prefix, load_env, normalize_prefix, today, utc_stamp
+from .progress import say
+
+
+def _sites(dirs: list[str], site: str | None) -> list[tuple[str, str]]:
+    if site and len(dirs) != 1:
+        raise ConfigError("--site works with exactly one directory")
+    items = []
+    for d in dirs:
+        if not os.path.isdir(d):
+            raise ConfigError(f"{d} is not a directory (pass one directory per site)")
+        name = site or os.path.basename(os.path.normpath(d))
+        for f in sorted(os.listdir(d)):
+            p = os.path.join(d, f)
+            if os.path.isfile(p) and pl.an.media_kind(f):
+                items.append((name, p))
+    return items
+
+
+def _root(args, fresh: bool) -> pl.Layout:
+    if args.prefix:
+        return pl.Layout(normalize_prefix(args.prefix))
+    if not fresh:
+        raise ConfigError("--prefix is required: pass the root prefix that ingest printed")
+    root = default_prefix()
+    print(f"prefix  {root}  (pass --prefix {root} to the next commands)")
+    return pl.Layout(root)
+
+
+def _upload_flags(p, threshold: float = 16, part: float = 8) -> None:
+    p.add_argument("--multipart-threshold-mb", type=float, default=threshold, metavar="MiB",
+                   help=f"files larger than this use a multipart upload (default {threshold:g})")
+    p.add_argument("--part-size-mb", type=float, default=part, metavar="MiB",
+                   help=f"multipart part size, at least 5 (default {part:g})")
+
+
+def _scope_flags(p) -> None:
+    p.add_argument("--site", action="append", dest="sites", metavar="SITE",
+                   help="only raw/<site>/ (repeat for several sites; default: every site)")
+    p.add_argument("--date", help="only raw/<site>/<date>/ (needs --site)")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(
+        prog="b2-face-anonymize",
+        description="Blur faces in raw video and images stored in Backblaze B2 with deface on CPU, "
+                    "write an anonymized release with per-file JSONL reports, and share it through presigned links.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    def cmd(name, help_):
+        p = sub.add_parser(name, help=help_, description=help_)
+        p.add_argument("--prefix", help="root prefix in the bucket (default for ingest and demo: "
+                                        "deface-b2-video-anonymization/<UTC time>-<4 hex>/)")
+        return p
+
+    p = cmd("ingest", "upload raw footage to raw/<site>/<date>/ with the admin key and read it back")
+    p.add_argument("dirs", nargs="+", metavar="SITE_DIR", help="a directory per site; its name is the site")
+    p.add_argument("--site", help="site name when one directory is given (default: the directory name)")
+    p.add_argument("--date", default=None, help="capture date YYYY-MM-DD (default: today, UTC)")
+    _upload_flags(p)
+
+    p = cmd("anonymize", "blur faces in raw/ into anonymized/<release>/ and write reports/<release>/*.jsonl")
+    p.add_argument("--release", required=True, help="release name, for example 2026-12-labeling")
+    _scope_flags(p)
+    p.add_argument("--threshold", type=float, default=0.2, help="deface detection threshold (default 0.2)")
+    p.add_argument("--mask-scale", type=float, default=1.3, help="blur area relative to the face box (default 1.3)")
+    p.add_argument("--crf", type=int, default=18, help="H.264 quality of anonymized videos, lower is better (default 18)")
+    _upload_flags(p)
+
+    p = cmd("verify", "check report coverage, read-back, kept format, blurred regions and key scoping")
+    p.add_argument("--release", required=True)
+    _scope_flags(p)
+
+    p = cmd("release", "sign presigned links for the release with the release key and write a delivery manifest")
+    p.add_argument("--release", required=True)
+    p.add_argument("--expires", type=int, default=3600, help="link lifetime in seconds (default 3600)")
+    p.add_argument("--out", help="manifest path (default .local/deliveries/<release>.json)")
+    p.add_argument("--show-links", action="store_true",
+                   help="print full links (they embed the release key id and grant access until they expire)")
+    p.add_argument("--check", action="store_true", help="fetch every link and compare SHA-256")
+
+    p = cmd("cleanup", "delete exactly the object versions this machine wrote under --prefix (admin key)")
+
+    p = cmd("demo", "run ingest, anonymize, verify and release on examples/raw, then clean up")
+    p.add_argument("--examples", default=os.path.join("examples", "raw"),
+                   help="directory with one subdirectory per site (default examples/raw)")
+    p.add_argument("--date", default=None, help="capture date for the demo files (default: today, UTC)")
+    p.add_argument("--keep", action="store_true", help="keep what the demo wrote (clean up later with cleanup)")
+    p.add_argument("--show-links", action="store_true", help="print full presigned links")
+    # Small sizes so the demo's larger clip goes through create_multipart_upload/upload_part.
+    _upload_flags(p, threshold=5, part=5)
+    return ap
+
+
+def run(args) -> None:
+    if args.cmd == "ingest":
+        layout = _root(args, fresh=True)
+        pl.ingest(layout, _sites(args.dirs, args.site), args.date or today(),
+                  args.multipart_threshold_mb, args.part_size_mb)
+    elif args.cmd == "anonymize":
+        pl.anonymize(_root(args, False), args.release, args.sites, args.date, args.threshold,
+                     args.mask_scale, args.crf, args.multipart_threshold_mb, args.part_size_mb)
+    elif args.cmd == "verify":
+        checks = pl.verify(_root(args, False), args.release, args.sites, args.date)
+        print(f"verify: all {len(checks)} checks passed")
+    elif args.cmd == "release":
+        out, items = pl.deliver(_root(args, False), args.release, args.expires, args.out,
+                                args.show_links, args.check)
+        print(f"manifest  {out}  {len(items)} files, links expire in {args.expires}s")
+    elif args.cmd == "cleanup":
+        pl.cleanup(_root(args, False))
+    elif args.cmd == "demo":
+        demo(args)
+
+
+def demo(args) -> None:
+    items = _sites(sorted(os.path.join(args.examples, d) for d in os.listdir(args.examples)
+                          if os.path.isdir(os.path.join(args.examples, d))), None) \
+        if os.path.isdir(args.examples) else []
+    if not items:
+        raise ConfigError(f"{args.examples} has no site directories with video or image files; "
+                          "run the demo from a clone of the repository or pass --examples")
+    layout = _root(args, fresh=True)
+    release = f"demo-{utc_stamp()}"
+    say(f"demo: {len(items)} files under {layout.root}, release {release}")
+    try:
+        pl.ingest(layout, items, args.date or today(), args.multipart_threshold_mb, args.part_size_mb)
+        sites = sorted({site for site, _ in items})
+        date = args.date or today()
+        rows, _ = pl.anonymize(layout, release, sites, date, threshold_mib=args.multipart_threshold_mb,
+                               part_mib=args.part_size_mb)
+        pl.verify(layout, release, sites, date)
+        out, _ = pl.deliver(layout, release, 3600, None, args.show_links, check=True)
+        print(f"manifest  {out}")
+        print("\nfaces per file (detections summed over frames; max faces in one frame):")
+        for r in rows:
+            print(f"  {r['raw_key'][len(layout.root):]:<48} {r['media']:<5}  detections {r['detections']:>4}"
+                  f"  max faces/frame {r['max_faces_per_frame']}  {r['width']}x{r['height']}"
+                  + (f" {r['fps']:g} fps {r['frames']} frames" if r["media"] == "video" else ""))
+    finally:
+        if args.keep:
+            print(f"kept: clean up later with: b2-face-anonymize cleanup --prefix {layout.root}")
+        else:
+            pl.cleanup(layout)
+
+
+def main(argv: list[str] | None = None) -> int:
+    print("b2-face-anonymize: starting", file=sys.stderr, flush=True)
+    args = build_parser().parse_args(argv)
+    load_env()
+    try:
+        run(args)
+    except SampleError as e:
+        print(f"error ({e.kind}): {e}", file=sys.stderr)
+        return e.exit_code
+    except KeyboardInterrupt:
+        print("interrupted: rerun the command; cleanup --prefix removes what was written", file=sys.stderr)
+        return 130
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

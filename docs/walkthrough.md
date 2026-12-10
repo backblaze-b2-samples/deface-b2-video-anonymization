@@ -1,0 +1,92 @@
+# Walkthrough
+
+Anonymize the example footage in `examples/raw/` step by step: upload it as restricted raw
+footage, blur the faces on CPU, check the release, and share it through presigned links. Every
+command reads the `B2_*` variables from the environment or from `.env` in the current directory.
+
+`<prefix>` below is the root prefix that step 2 prints, `<date>` is today's date (UTC) and
+`<bucket>` is your bucket. The example clips show StyleGAN-generated people who do not exist
+(see [ASSETS.md](../ASSETS.md)).
+
+## 1. Set up
+
+```bash
+git clone https://github.com/backblaze-b2-samples/deface-b2-video-anonymization.git
+cd deface-b2-video-anonymization
+make setup
+make install            # puts b2-face-anonymize on your PATH (uv tool install --editable .)
+cp .env.example .env    # then fill in the bucket, region and the four keys
+```
+
+The four keys are described in `.env.example` and in the README section "Keys". Each one is
+scoped to a prefix under the root you will use, so create them for that root before step 2,
+or pass a `--prefix` your keys already cover.
+
+Expected: `make setup` ends with `Installed ... packages`; `b2-face-anonymize --help` lists the
+subcommands `ingest`, `anonymize`, `verify`, `release`, `cleanup` and `demo`.
+
+## 2. Upload the raw footage
+
+```bash
+# Writes to B2 with the admin key: raw/<site>/<date>/<file>, one site per directory.
+# Files over 5 MiB go through a multipart upload; every file is read back and its SHA-256 checked.
+b2-face-anonymize ingest examples/raw/depot-north examples/raw/depot-south \
+  --prefix <prefix> --multipart-threshold-mb 5 --part-size-mb 5
+```
+
+Without `--prefix`, `ingest` picks a fresh `deface-b2-video-anonymization/<UTC time>-<4 hex>/`
+and prints it; pass that value to every later command.
+
+Expected: four `raw` lines on stdout, one per file, for example
+
+```text
+raw  <prefix>raw/depot-south/<date>/cam2-loading-bay.mp4  5290456 bytes  sha256 53a542ad...d685  upload multipart 2 parts
+```
+
+## 3. Blur the faces
+
+```bash
+# Reads raw/ with the raw-reader key, runs deface on the CPU, writes anonymized/<release>/
+# and reports/<release>/<UTC time>.jsonl with the write-only writer key.
+b2-face-anonymize anonymize --prefix <prefix> --release first-release \
+  --multipart-threshold-mb 5 --part-size-mb 5
+```
+
+Expected: stderr shows `detector CenterFace on CPUExecutionProvider` and frame progress per
+clip; stdout shows one `anonymized` line per file and a `report` line with 4 rows. Detections:
+`badge-check-0001.jpg` 3, `empty-bay-0002.jpg` 0, and both clips 2 faces per frame (250
+detections over 125 frames for `cam1-entrance.mp4`, 600 over 300 frames for
+`cam2-loading-bay.mp4`).
+
+## 4. Check the release
+
+```bash
+# Reads reports with the admin key, raw/ with the raw-reader key and the release with the
+# release key, then tries reads each key must be refused.
+b2-face-anonymize verify --prefix <prefix> --release first-release
+```
+
+Expected: every line starts with `PASS`, including `release key cannot read raw/` and
+`release key cannot list raw/`, and the last line is `verify: all <n> checks passed`.
+
+## 5. Share the release
+
+```bash
+# Signs a GET link per anonymized file with the release key, writes the manifest
+# .local/deliveries/first-release.json (mode 600) and fetches each link to compare SHA-256.
+b2-face-anonymize release --prefix <prefix> --release first-release --check
+```
+
+Expected: four `link` lines ending in `fetched, sha256 matches`, with the query shown as
+`<signature>`. The full links are in the manifest; open one in a browser to watch a blurred
+clip. `--show-links` prints them on stdout instead (they embed the release key id).
+
+## 6. Clean up
+
+```bash
+# Deletes, with the admin key, exactly the object versions this machine wrote under <prefix>.
+b2-face-anonymize cleanup --prefix <prefix>
+```
+
+Expected: `cleanup: deleted 9 object versions this run wrote; 0 of those keys still have a
+version written by something else` (4 raw files, 4 anonymized files, 1 report).
