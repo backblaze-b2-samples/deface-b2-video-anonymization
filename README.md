@@ -27,13 +27,16 @@ cd deface-b2-video-anonymization
 cp .env.example .env    # then fill in the bucket, region and the four keys
 # Uploads examples/raw to B2, blurs the faces on CPU, checks the result, signs and fetches the
 # links, then deletes exactly what it wrote. --prefix must be the root your keys are scoped to.
-b2-face-anonymize demo --prefix <root>/
+b2-face-anonymize demo --prefix "$B2_SAMPLE_ROOT"
 ```
+
+`B2_SAMPLE_ROOT` is the root prefix your keys are scoped to, ending in a slash; export it as in
+[docs/setup-b2.md](docs/setup-b2.md). It is a shell variable for these docs only, the sample does not read it.
 
 Try it without installing: `uvx --from git+https://github.com/backblaze-b2-samples/deface-b2-video-anonymization b2-face-anonymize -h`.
 From a clone, `make install` installs the same command from your checkout (`uv tool install
---editable .`); `uv run b2-face-anonymize` runs it without installing. `make demo PREFIX=<root>/`
-and `make test PREFIX=<root>/` do the same from a clone; `make test-offline` needs no
+--editable .`); `uv run b2-face-anonymize` runs it without installing. `make demo PREFIX="$B2_SAMPLE_ROOT"`
+and `make test PREFIX="$B2_SAMPLE_ROOT"` do the same from a clone; `make test-offline` needs no
 credentials.
 
 Step by step, with the test inputs in `examples/`: [docs/walkthrough.md](docs/walkthrough.md).
@@ -171,9 +174,9 @@ best effort.
 ## Human spot-check
 
 **Pending a human.** No person has reviewed blurred frames from this sample yet. To record a
-check: run `b2-face-anonymize demo --prefix <root>/ --keep`, open the links in the manifest,
+check: run `b2-face-anonymize demo --prefix "$B2_SAMPLE_ROOT" --keep`, open the links in the manifest,
 step through each clip, and note here who checked which files, on what date, and what they
-found. Remove the kept objects afterwards with the `cleanup --prefix <root>/ --run <run id>`
+found. Remove the kept objects afterwards with the `cleanup --prefix "$B2_SAMPLE_ROOT" --run <run id>`
 command the demo prints.
 
 ## How it works
