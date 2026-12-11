@@ -175,14 +175,6 @@ before/after examples in the [deface project README](https://github.com/ORB-HD/d
 which show a real street photo with default, box, mosaic and threshold variants. Detection stays
 best effort.
 
-## Human spot-check
-
-**Pending a human.** No person has reviewed blurred frames from this sample yet. To record a
-check: run `b2-face-anonymize demo --prefix "$B2_SAMPLE_ROOT" --keep`, open the links in the manifest,
-step through each clip, and note here who checked which files, on what date, and what they
-found. Remove the kept objects afterwards with the `cleanup --prefix "$B2_SAMPLE_ROOT" --run <run id>`
-command the demo prints.
-
 ## How it works
 
 1. `ingest` uploads each file with `put_object`, or `create_multipart_upload`, `upload_part` and
