@@ -27,17 +27,19 @@ def test_raw_keys_outside_the_layout_are_rejected(key):
         L.rel_from_raw(key)
 
 
-def test_ledger_records_exact_keys_per_root(clean_env):
-    a, b = pl.Ledger("fleet/run-1/"), pl.Ledger("fleet/run-2/")
+def test_ledger_records_exact_keys_per_root_and_run(clean_env):
+    a, b = pl.Ledger("fleet/run-1/", "r1"), pl.Ledger("fleet/run-2/", "r1")
     a.record(Upload("fleet/run-1/raw/s/2026-01-01/x.mp4", 1, "h", "v1", 0))
     assert [e["key"] for e in a.entries()] == ["fleet/run-1/raw/s/2026-01-01/x.mp4"]
     assert b.entries() == []
+    assert pl.Ledger.runs("fleet/run-1/") == ["r1"]
     a.remove()
     assert a.entries() == []
 
 
-def test_cleanup_without_a_ledger_deletes_nothing(clean_env, capsys):
-    assert pl.cleanup(pl.Layout("fleet/run-3/")) == 0
+def test_cleanup_of_an_unknown_run_deletes_nothing(clean_env):
+    with pytest.raises(ConfigError):
+        pl.cleanup(pl.Layout("fleet/run-3/"), ["r9"])
 
 
 @pytest.mark.parametrize("threshold,part", [(16, 4), (5, 8)])

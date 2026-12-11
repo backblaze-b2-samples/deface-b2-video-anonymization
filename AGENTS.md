@@ -25,7 +25,7 @@ and a JSONL report row per file back to B2, and shares the release only through 
 | Tests | `make test` (offline tests plus the B2 end-to-end test, skipped without the role keys) | Yes, for the B2 test |
 | Offline tests (CI) | `make test-offline` | No |
 | Demo against real B2 | `make demo` | Yes |
-| Cleanup after `make demo KEEP=1` | `make cleanup PREFIX=<prefix>` | Yes |
+| Cleanup after `make demo KEEP=1` | `make cleanup PREFIX=<prefix> RUN=<run id>` (without RUN: every run recorded under PREFIX) | Yes |
 
 ## B2 integration
 
@@ -45,8 +45,8 @@ and a JSONL report row per file back to B2, and shares the release only through 
   `anonymized/<release>/<site>/<date>/`, `reports/<release>/<UTC time>.jsonl`.
 - Operations: get_object, put_object, create_multipart_upload, upload_part,
   complete_multipart_upload (abort on failure), head_object, list_objects_v2,
-  generate_presigned_url, delete_object (cleanup only, exact versions from the local ledger in
-  `.local/ledger/`). No bucket, lifecycle, CORS or key changes.
+  generate_presigned_url, delete_object (cleanup only: exact versions from the per-run local
+  ledger `.local/ledger/<root>/<run id>.jsonl`; `demo` deletes only its own run). No bucket, lifecycle, CORS or key changes.
 
 ## Conventions
 
@@ -57,6 +57,7 @@ and a JSONL report row per file back to B2, and shares the release only through 
   `.env` and `.local/` stay gitignored.
 - Results go to stdout; progress goes to stderr, animated only on a terminal. Steps over 10
   seconds (downloads, uploads, frame loops) announce themselves and show n of N or bytes.
+- Settings are validated before any B2 call or model load (`anonymize.check_settings`).
 - Errors are `config.SampleError` subclasses with distinct exit codes: config 2, auth 3,
   denied 4, storage 5, media 6, verify 7. Messages name the role, operation and object key, never
   a secret.

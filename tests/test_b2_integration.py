@@ -49,11 +49,12 @@ def test_anonymize_release_and_deliver_against_b2(b2_env, capsys):
             shutil.copy(os.path.join(EXAMPLES, d, f), site_dir / f)
     items = [(site, str(site_dir / f)) for f in sorted(os.listdir(site_dir))]
     date, release = config.today(), f"it-{utc_stamp()}"
+    ledger = pl.Ledger(layout.root)
     try:
-        ups = pl.ingest(layout, items, date, threshold_mib=5, part_mib=5)
+        ups = pl.ingest(layout, items, date, threshold_mib=5, part_mib=5, ledger=ledger)
         assert len(ups) == 4 and any(u.parts >= 2 for u in ups), "the 1080p clip goes multipart"
 
-        rows, report_key = pl.anonymize(layout, release, [site], date, threshold_mib=5, part_mib=5)
+        rows, report_key = pl.anonymize(layout, release, [site], date, threshold_mib=5, part_mib=5, ledger=ledger)
         assert len(rows) == 4 and all(r["status"] == "ok" for r in rows)
         by_name = {os.path.basename(r["raw_key"]): r for r in rows}
         assert by_name["badge-check-0001.jpg"]["detections"] == 3
@@ -89,9 +90,8 @@ def test_anonymize_release_and_deliver_against_b2(b2_env, capsys):
         assert all(i["fetched_sha256"] == i["sha256"] for i in items_out)
         assert oct(os.stat(manifest).st_mode & 0o777) == "0o600"
     finally:
-        ledger = pl.Ledger(layout.root)
         written = {e["key"] for e in ledger.entries()}
-        pl.cleanup(layout)
+        pl.cleanup(layout, [ledger.run_id])
     admin = storage.Store.for_role("admin")
     assert written and not any(admin.exists(k) for k in written)
     ua = [a.decode() if isinstance(a, bytes) else a for a in agents]

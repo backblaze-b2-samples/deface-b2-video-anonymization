@@ -7,6 +7,7 @@ import os
 import sys
 
 from . import pipeline as pl
+from .anonymize import check_settings
 from .config import ConfigError, SampleError, default_prefix, load_env, normalize_prefix, today, utc_stamp
 from .progress import say
 
@@ -88,7 +89,13 @@ def build_parser() -> argparse.ArgumentParser:
                    help="print full links (they embed the release key id and grant access until they expire)")
     p.add_argument("--check", action="store_true", help="fetch every link and compare SHA-256")
 
-    p = cmd("cleanup", "delete exactly the object versions this machine wrote under --prefix (admin key)")
+    p = cmd("cleanup", "delete, with the admin key, exactly the object versions that the named runs "
+                       "(ingest, anonymize or demo commands on this machine) wrote under --prefix")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--run", action="append", dest="runs", metavar="RUN_ID",
+                   help="run id that ingest, anonymize or demo printed (repeatable)")
+    g.add_argument("--all", action="store_true",
+                   help="every run recorded under --prefix on this machine, kept demos included")
 
     p = cmd("demo", "run ingest, anonymize, verify and release on examples/raw, then clean up")
     p.add_argument("--examples", default=os.path.join("examples", "raw"),
@@ -104,11 +111,16 @@ def build_parser() -> argparse.ArgumentParser:
 def run(args) -> None:
     if args.cmd == "ingest":
         layout = _root(args, fresh=True)
-        pl.ingest(layout, _sites(args.dirs, args.site), args.date or today(),
-                  args.multipart_threshold_mb, args.part_size_mb)
+        items = _sites(args.dirs, args.site)
+        ledger = _run(layout)
+        pl.ingest(layout, items, args.date or today(),
+                  args.multipart_threshold_mb, args.part_size_mb, ledger=ledger)
     elif args.cmd == "anonymize":
-        pl.anonymize(_root(args, False), args.release, args.sites, args.date, args.threshold,
-                     args.mask_scale, args.crf, args.multipart_threshold_mb, args.part_size_mb)
+        layout = _root(args, False)
+        check_settings(args.threshold, args.mask_scale)  # before any B2 call or model load
+        pl.anonymize(layout, args.release, args.sites, args.date, args.threshold,
+                     args.mask_scale, args.crf, args.multipart_threshold_mb, args.part_size_mb,
+                     ledger=_run(layout))
     elif args.cmd == "verify":
         checks = pl.verify(_root(args, False), args.release, args.sites, args.date)
         print(f"verify: all {len(checks)} checks passed")
@@ -117,9 +129,20 @@ def run(args) -> None:
                                 args.show_links, args.check)
         print(f"manifest  {_shown(out)}  {len(items)} files, links expire in {args.expires}s")
     elif args.cmd == "cleanup":
-        pl.cleanup(_root(args, False))
+        layout = _root(args, False)
+        runs = pl.Ledger.runs(layout.root) if args.all else args.runs
+        if not runs:
+            raise ConfigError("cleanup needs --run <run id> (printed by ingest, anonymize and demo) or --all"
+                              if not args.all else f"no runs recorded under {layout.root} on this machine")
+        pl.cleanup(layout, runs)
     elif args.cmd == "demo":
         demo(args)
+
+
+def _run(layout: pl.Layout) -> pl.Ledger:
+    ledger = pl.Ledger(layout.root)
+    print(f"run  {ledger.run_id}  (cleanup --prefix {layout.root} --run {ledger.run_id} deletes what this command writes)")
+    return ledger
 
 
 def _shown(path: str) -> str:
@@ -136,14 +159,16 @@ def demo(args) -> None:
         raise ConfigError(f"{args.examples} has no site directories with video or image files; "
                           "run the demo from a clone of the repository or pass --examples")
     layout = _root(args, fresh=True)
+    ledger = _run(layout)
     release = f"demo-{utc_stamp()}"
     say(f"demo: {len(items)} files under {layout.root}, release {release}")
     try:
-        pl.ingest(layout, items, args.date or today(), args.multipart_threshold_mb, args.part_size_mb)
+        pl.ingest(layout, items, args.date or today(), args.multipart_threshold_mb, args.part_size_mb,
+                  ledger=ledger)
         sites = sorted({site for site, _ in items})
         date = args.date or today()
         rows, _ = pl.anonymize(layout, release, sites, date, threshold_mib=args.multipart_threshold_mb,
-                               part_mib=args.part_size_mb)
+                               part_mib=args.part_size_mb, ledger=ledger)
         pl.verify(layout, release, sites, date)
         out, _ = pl.deliver(layout, release, 3600, None, args.show_links, check=True)
         print(f"manifest  {_shown(out)}")
@@ -154,9 +179,11 @@ def demo(args) -> None:
                   + (f" {r['fps']:g} fps {r['frames']} frames" if r["media"] == "video" else ""))
     finally:
         if args.keep:
-            print(f"kept: clean up later with: b2-face-anonymize cleanup --prefix {layout.root}")
+            print(f"kept: clean up later with: b2-face-anonymize cleanup --prefix {layout.root} --run {ledger.run_id}")
+        elif ledger.entries():  # only what this demo wrote, never an earlier kept run
+            pl.cleanup(layout, [ledger.run_id])
         else:
-            pl.cleanup(layout)
+            ledger.remove()
 
 
 def main(argv: list[str] | None = None) -> int:

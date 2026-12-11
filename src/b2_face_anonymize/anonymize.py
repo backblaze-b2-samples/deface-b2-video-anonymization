@@ -14,7 +14,7 @@ import imageio.v2 as iio
 import imageio_ffmpeg
 import numpy as np
 
-from .config import MediaError
+from .config import ConfigError, MediaError
 from .progress import Progress
 
 VIDEO_EXT = {".mp4": "video/mp4", ".mov": "video/quicktime", ".mkv": "video/x-matroska",
@@ -60,14 +60,18 @@ class Result:
         return [{"frame": i, "boxes": self.regions[i]} for i in idx]
 
 
+def check_settings(threshold: float, mask_scale: float) -> None:
+    if not 0.0 < threshold < 1.0:
+        raise ConfigError("--threshold must be between 0 and 1 (exclusive)")
+    if mask_scale < 1.0:
+        raise ConfigError("--mask-scale must be 1.0 or more")
+
+
 class Detector:
     """deface's CenterFace, pinned to the CPU execution provider."""
 
     def __init__(self, threshold: float = 0.2, mask_scale: float = 1.3):
-        if not 0.0 < threshold < 1.0:
-            raise MediaError("--threshold must be between 0 and 1")
-        if mask_scale < 1.0:
-            raise MediaError("--mask-scale must be 1.0 or more")
+        check_settings(threshold, mask_scale)
         from deface.centerface import CenterFace
 
         # CenterFace prints "Running on <provider>." to stdout; keep stdout for results.
@@ -96,7 +100,7 @@ class Detector:
         try:
             frame = iio.imread(src)
         except Exception as e:
-            raise MediaError(f"cannot read image {os.path.basename(src)}: {type(e).__name__}") from None
+            raise MediaError(f"cannot read image {os.path.basename(dst)}: {type(e).__name__}") from None
         if frame.ndim == 2:
             frame = np.stack([frame] * 3, axis=-1)
         frame = np.ascontiguousarray(frame[:, :, :3])
@@ -115,7 +119,7 @@ class Detector:
         return res
 
     def video(self, src: str, dst: str, crf: int = 18, label: str = "deface") -> Result:
-        name = os.path.basename(src)
+        name = os.path.basename(dst)  # the source is a temporary copy; the output keeps the real name
         try:
             reader = imageio_ffmpeg.read_frames(src)
             meta = next(reader)

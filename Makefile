@@ -1,4 +1,5 @@
 # Every target except install runs inside the uv-managed environment of this repo.
+# RUN: run id for cleanup (default: every run recorded under PREFIX on this machine).
 # PREFIX: root prefix in the bucket for test and demo (default: a fresh
 #   deface-b2-video-anonymization/<UTC time>-<4 hex>/). KEEP=1: demo keeps what it wrote.
 PREFIX ?=
@@ -24,5 +25,5 @@ demo:
 	uv run b2-face-anonymize demo $(if $(PREFIX),--prefix $(PREFIX),) $(if $(KEEP),--keep,)
 
 cleanup:
-	@test -n "$(PREFIX)" || { echo "usage: make cleanup PREFIX=<prefix of a KEEP=1 demo>" >&2; exit 2; }
-	uv run b2-face-anonymize cleanup --prefix $(PREFIX)
+	@test -n "$(PREFIX)" || { echo "usage: make cleanup PREFIX=<prefix> [RUN=<run id>]  (without RUN: every run recorded under PREFIX)" >&2; exit 2; }
+	uv run b2-face-anonymize cleanup --prefix $(PREFIX) $(if $(RUN),--run $(RUN),--all)

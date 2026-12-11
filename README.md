@@ -7,7 +7,7 @@ runs the open-source [deface](https://github.com/ORB-HD/deface) face detector lo
 writes an anonymized release with a JSONL report row per file, and shares that release only
 through presigned links. It talks to B2 through boto3 and the S3-compatible API.
 
-Fleet, robotics and field teams capture far more video than they can review by hand, and that
+Vehicle fleets and robots capture far more video than anyone can review by hand, and that
 footage shows bystanders. B2 keeps the raw footage and the anonymized release in one bucket with
 separate scoped keys: the anonymization job is the only reader of `raw/`, the release key can
 read only `anonymized/`, and labelers get time-limited links, never a key or a public bucket.
@@ -37,8 +37,10 @@ credentials.
 
 Step by step, with the test inputs in `examples/`: [docs/walkthrough.md](docs/walkthrough.md).
 
-The demo takes about 1.5 minutes on an Apple M4 Max CPU; most of it is deface on the 10-second
+The demo takes about 2 minutes on an Apple M4 Max CPU; most of it is deface on the 10-second
 1080p clip (about 40 seconds). Expect roughly 0.1 seconds per 1080p frame on a recent laptop CPU.
+The demo prints links with the bucket name and signature hidden; the usable links are in the
+delivery manifest it writes (mode 600), and `--show-links` prints them in full.
 
 ## Expected output
 
@@ -101,12 +103,14 @@ watch a blurred clip.
 |---|---|
 | `b2-face-anonymize ingest SITE_DIR... [--date D]` | Uploads raw footage to `raw/<site>/<date>/` with the admin key (one directory per site), reads each file back and checks SHA-256; never overwrites raw footage. |
 | `b2-face-anonymize anonymize --release R [--site S]... [--date D]` | Reads `raw/` with the raw-reader key, blurs faces with deface on CPU, writes `anonymized/R/...` and `reports/R/<UTC time>.jsonl` with the writer key. |
-| `b2-face-anonymize verify --release R [--site S]...` | Checks report and counterpart coverage, read-back by size and SHA-256, kept resolution and frame rate, pixel change inside and outside faces, and that each key is refused outside its prefix. |
-| `b2-face-anonymize release --release R [--expires S] [--check]` | Signs a GET link per release file with the release key, writes the delivery manifest, and with `--check` fetches every link. |
-| `b2-face-anonymize cleanup` | Deletes, with the admin key, exactly the object versions this machine wrote under `--prefix`. |
-| `b2-face-anonymize demo [--keep]` | Runs ingest, anonymize, verify and release on `examples/raw`, then cleanup unless `--keep`. |
+| `b2-face-anonymize verify --release R [--site S]... [--date D]` | Checks report and counterpart coverage, read-back by size and SHA-256, kept resolution and frame rate, pixel change inside and outside faces, and that each key is refused outside its prefix. |
+| `b2-face-anonymize release --release R [--expires S] [--out PATH] [--show-links] [--check]` | Signs a GET link per release file with the release key and writes the delivery manifest (default `.local/deliveries/R.json`, mode 600); `--show-links` prints the full links, `--check` fetches every link and compares SHA-256. |
+| `b2-face-anonymize cleanup --run ID... \| --all` | Deletes, with the admin key, exactly the object versions recorded on this machine by the named runs (`--run`, repeatable) or by every run under `--prefix` (`--all`, kept demos included). It never deletes anything it did not record. |
+| `b2-face-anonymize demo [--keep] [--date D]` | Runs ingest, anonymize, verify and release on `examples/raw`, then deletes only what this demo wrote, unless `--keep`. Also on failure, it deletes only its own writes. |
 
-Every command takes `--prefix <root>/`. `ingest` and `demo` default to a fresh
+Each command that writes (`ingest`, `anonymize`, `demo`) prints a run id first; the exact object
+versions it writes are recorded under that id in `.local/ledger/` on this machine, which is what
+`cleanup` reads. Every command takes `--prefix <root>/`. `ingest` and `demo` default to a fresh
 `deface-b2-video-anonymization/<UTC time>-<4 hex>/` and print it; the other commands require it.
 `anonymize` also takes `--threshold` (deface detection threshold, default 0.2), `--mask-scale`
 (blur area relative to the face box, default 1.3) and `--crf` (H.264 quality, default 18).
@@ -153,7 +157,8 @@ on `CPUExecutionProvider`:
 **Pending a human.** No person has reviewed blurred frames from this sample yet. To record a
 check: run `b2-face-anonymize demo --prefix <root>/ --keep`, open the links in the manifest,
 step through each clip, and note here who checked which files, on what date, and what they
-found. Remove the kept objects afterwards with `b2-face-anonymize cleanup --prefix <root>/`.
+found. Remove the kept objects afterwards with the `cleanup --prefix <root>/ --run <run id>`
+command the demo prints.
 
 ## How it works
 
@@ -178,8 +183,8 @@ found. Remove the kept objects afterwards with `b2-face-anonymize cleanup --pref
 
 ## When to use it
 
-- You collect video or photos of public or work spaces (vehicles, robots, site cameras) and need
-  faces blurred before labelers, vendors or partners see them.
+- Your vehicles or robots capture video or photos that show bystanders, and you need faces
+  blurred before labelers, vendors or partners see them.
 - You want raw footage retained, but readable only by the anonymization job.
 - You want a per-file record of what was detected and with which detector settings.
 - You want to run anonymization on your own CPUs instead of sending footage to a hosted API.
@@ -204,6 +209,8 @@ found. Remove the kept objects afterwards with `b2-face-anonymize cleanup --pref
 - Supported inputs: `.mp4`, `.mov`, `.mkv`, `.avi`, `.jpg`, `.jpeg`, `.png`. Files are processed
   one at a time on one machine.
 - `cleanup` deletes only what was recorded in `.local/ledger/` on the machine that wrote it.
+- On a prefix shared with other footage, scope `anonymize` and `verify` with `--site` (and
+  `--date`): without them they cover every file under `raw/`.
 - The ffmpeg binary in the imageio-ffmpeg wheel is a GPL build (see
   [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 

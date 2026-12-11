@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from b2_face_anonymize import anonymize as an
-from b2_face_anonymize.config import MediaError
+from b2_face_anonymize.config import ConfigError, MediaError
 from b2_face_anonymize.pipeline import INSIDE_MIN, OUTSIDE_MAX
 
 from conftest import EXAMPLES
@@ -89,5 +89,5 @@ def test_unreadable_media_is_a_media_error(detector, tmp_path):
 
 @pytest.mark.parametrize("kw", [{"threshold": 0}, {"threshold": 1.5}, {"mask_scale": 0.5}])
 def test_invalid_detector_settings_are_rejected(kw):
-    with pytest.raises(MediaError):
+    with pytest.raises(ConfigError):
         an.Detector(**kw)

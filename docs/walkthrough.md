@@ -34,7 +34,8 @@ b2-face-anonymize ingest examples/raw/depot-north examples/raw/depot-south \
   --prefix <prefix> --multipart-threshold-mb 5 --part-size-mb 5
 ```
 
-Without `--prefix`, `ingest` picks a fresh `deface-b2-video-anonymization/<UTC time>-<4 hex>/`
+The first stdout line is `run  <run id>  (...)`: keep the id, step 6 uses it. Without
+`--prefix`, `ingest` picks a fresh `deface-b2-video-anonymization/<UTC time>-<4 hex>/`
 and prints it; pass that value to every later command.
 
 Expected: four `raw` lines on stdout, one per file, for example
@@ -52,7 +53,10 @@ b2-face-anonymize anonymize --prefix <prefix> --release first-release \
   --multipart-threshold-mb 5 --part-size-mb 5
 ```
 
-Expected: stderr shows `detector CenterFace on CPUExecutionProvider` and frame progress per
+On a prefix that already holds other footage, add `--site depot-north --site depot-south
+--date <date>` here and in step 4, so only these files are processed and checked.
+
+Expected: a `run  <run id>` line first; stderr shows `detector CenterFace on CPUExecutionProvider` and frame progress per
 clip; stdout shows one `anonymized` line per file and a `report` line with 4 rows. Detections:
 `badge-check-0001.jpg` 3, `empty-bay-0002.jpg` 0, and both clips 2 faces per frame (250
 detections over 125 frames for `cam1-entrance.mp4`, 600 over 300 frames for
@@ -84,9 +88,10 @@ clip. `--show-links` prints them on stdout instead (they embed the release key i
 ## 6. Clean up
 
 ```bash
-# Deletes, with the admin key, exactly the object versions this machine wrote under <prefix>.
-b2-face-anonymize cleanup --prefix <prefix>
+# Deletes, with the admin key, exactly the object versions that steps 2 and 3 recorded on this
+# machine under their run ids; nothing else under <prefix> is touched.
+b2-face-anonymize cleanup --prefix <prefix> --run <run id of step 2> --run <run id of step 3>
 ```
 
-Expected: `cleanup: deleted 9 object versions this run wrote; 0 of those keys still have a
-version written by something else` (4 raw files, 4 anonymized files, 1 report).
+Expected: `cleanup: deleted 9 object versions recorded by run <run id of step 2>, <run id of
+step 3>` (4 raw files, 4 anonymized files, 1 report).

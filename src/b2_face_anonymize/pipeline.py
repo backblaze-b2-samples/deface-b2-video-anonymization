@@ -18,6 +18,7 @@ from dataclasses import dataclass
 
 from . import anonymize as an
 from .config import (
+    RELEASE_RE as RUN_RE,
     AccessDenied,
     AuthError,
     ConfigError,
@@ -28,6 +29,7 @@ from .config import (
     check_name,
     check_release,
     check_site,
+    new_run_id,
     utc_stamp,
 )
 from .progress import Progress, human_bytes, say
@@ -66,10 +68,27 @@ class Layout:
 
 
 class Ledger:
-    """Exact keys and versions this machine wrote under a root, so cleanup deletes only those."""
+    """Exact keys and versions one command (a run) wrote under a root, so cleanup deletes only those.
 
-    def __init__(self, root: str):
-        self.path = os.path.join(os.getcwd(), ".local", "ledger", root.strip("/").replace("/", "__") + ".jsonl")
+    Stored on this machine as .local/ledger/<root with / as __>/<run id>.jsonl.
+    """
+
+    def __init__(self, root: str, run_id: str | None = None):
+        self.run_id = run_id or new_run_id()
+        if not RUN_RE.match(self.run_id):
+            raise ConfigError(f"run id {self.run_id!r} must be letters, digits, '.', '_' or '-'")
+        self.path = os.path.join(self.folder(root), self.run_id + ".jsonl")
+
+    @staticmethod
+    def folder(root: str) -> str:
+        return os.path.join(os.getcwd(), ".local", "ledger", root.strip("/").replace("/", "__"))
+
+    @classmethod
+    def runs(cls, root: str) -> list[str]:
+        d = cls.folder(root)
+        if not os.path.isdir(d):
+            return []
+        return sorted(f[:-len(".jsonl")] for f in os.listdir(d) if f.endswith(".jsonl"))
 
     def record(self, up: Upload) -> None:
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
@@ -110,7 +129,7 @@ def _upload(store: Store, ledger: Ledger, key: str, path: str, sha: str, thresho
 # ---- ingest -------------------------------------------------------------------------------
 
 def ingest(layout: Layout, items: list[tuple[str, str]], date: str, threshold_mib: float = 16,
-           part_mib: float = 8) -> list[Upload]:
+           part_mib: float = 8, ledger: Ledger | None = None) -> list[Upload]:
     """Upload local raw files to raw/<site>/<date>/ with the admin key and read each one back."""
     check_date(date)
     threshold, part = _sizes(threshold_mib, part_mib)
@@ -124,7 +143,7 @@ def ingest(layout: Layout, items: list[tuple[str, str]], date: str, threshold_mi
     if not files:
         raise ConfigError("nothing to ingest: no video or image files found")
     admin = Store.for_role("admin")
-    ledger = Ledger(layout.root)
+    ledger = ledger or Ledger(layout.root)
     out = []
     total = sum(os.path.getsize(p) for _, p, _ in files)
     say(f"ingest: {len(files)} files, {human_bytes(total)}, into {layout.raw()}")
@@ -163,16 +182,17 @@ def _listings(layout: Layout, sites: list[str] | None, date: str | None) -> list
 
 def anonymize(layout: Layout, release: str, sites: list[str] | None = None, date: str | None = None,
               threshold: float = 0.2, mask_scale: float = 1.3, crf: int = 18,
-              threshold_mib: float = 16, part_mib: float = 8) -> tuple[list[dict], str]:
+              threshold_mib: float = 16, part_mib: float = 8, ledger: Ledger | None = None) -> tuple[list[dict], str]:
     """Read raw files (raw-reader key), blur faces on CPU, write the release and report (writer key)."""
     check_release(release)
     listings = _listings(layout, sites, date)
+    an.check_settings(threshold, mask_scale)
     if not 0 <= crf <= 51:
         raise ConfigError("--crf must be between 0 and 51")
     mp_threshold, part = _sizes(threshold_mib, part_mib)
     raw = Store.for_role("raw-reader")
     writer = Store.for_role("writer")
-    ledger = Ledger(layout.root)
+    ledger = ledger or Ledger(layout.root)
     say(f"anonymize: listing {', '.join(listings)} with the raw-reader key")
     keys, skipped = [], 0
     for key, _ in (obj for listing in listings for obj in raw.list(listing)):
@@ -273,6 +293,7 @@ def verify(layout: Layout, release: str, sites: list[str] | None = None, date: s
                 rows[r["raw_key"]] = r
     check("reports exist", bool(report_keys), f"{len(report_keys)} report file(s), {len(rows)} rows")
 
+    say(f"verify: listing {', '.join(listings)} with the raw-reader key and the release with the release key")
     raw_keys = sorted(k for listing in listings for k, _ in raw.list(listing) if an.media_kind(k))
     out_prefixes = [layout.anonymized(release, p[len(layout.raw()):]) for p in listings]
     released = {k: v for p in out_prefixes for k, v in rel_store.list(p)}
@@ -285,12 +306,11 @@ def verify(layout: Layout, release: str, sites: list[str] | None = None, date: s
     extra = sorted(set(released) - {rows[k]["anonymized_key"] for k in raw_keys if k in rows})
     check("every anonymized file has a report row and a raw original", not extra, ", ".join(extra))
 
-    for n, key in enumerate([k for k in raw_keys if k in rows and rows[k].get("status") == "ok"], 1):
+    todo = [k for k in raw_keys if k in rows and rows[k].get("status") == "ok" and rows[k]["anonymized_key"] in released]
+    for n, key in enumerate(todo, 1):
         row = rows[key]
         out_key = row["anonymized_key"]
-        if out_key not in released:
-            continue
-        say(f"verify: file {n} of {len(raw_keys)}: {layout.rel_from_raw(key)}")
+        say(f"verify: file {n} of {len(todo)}: {layout.rel_from_raw(key)} (downloads the raw and anonymized file)")
         with tempfile.TemporaryDirectory() as tmp:
             src, dst = os.path.join(tmp, "raw" + os.path.splitext(key)[1]), os.path.join(tmp, "anon" + os.path.splitext(key)[1])
             raw_size, raw_sha = raw.download(key, src)
@@ -402,23 +422,34 @@ def _fetch_sha(url: str) -> str:
 
 # ---- cleanup ------------------------------------------------------------------------------
 
-def cleanup(layout: Layout) -> int:
-    """Delete exactly the object versions this machine recorded under the root (admin key)."""
-    ledger = Ledger(layout.root)
-    entries = ledger.entries()
+def cleanup(layout: Layout, run_ids: list[str]) -> int:
+    """Delete, with the admin key, exactly the object versions the named runs recorded on this machine."""
+    if not run_ids:
+        raise ConfigError("name what to delete: --run <run id> (repeatable) or --all")
+    known = Ledger.runs(layout.root)
+    unknown = [r for r in run_ids if r not in known]
+    if unknown:
+        raise ConfigError(f"no run {', '.join(unknown)} recorded under {layout.root} on this machine"
+                          + (f" (recorded: {', '.join(known)})" if known else ""))
+    ledgers = [Ledger(layout.root, r) for r in run_ids]
+    entries = [(lg, e) for lg in ledgers for e in lg.entries()]
     if not entries:
-        say(f"cleanup: nothing recorded for {layout.root} on this machine")
+        for lg in ledgers:
+            lg.remove()
+        say(f"cleanup: nothing recorded for run {', '.join(run_ids)}")
         return 0
     admin = Store.for_role("admin")
-    prog = Progress(f"cleanup {layout.root}", len(entries), "object versions")
-    for e in entries:
-        if not e.get("version_id"):
-            raise SampleError(f"{e['key']}: no version recorded; delete it by hand")
-        admin.delete_version(e["key"], e["version_id"])
-        prog.advance()
+    prog = Progress(f"cleanup {layout.root} run {', '.join(run_ids)}", len(entries), "object versions")
+    for lg in ledgers:
+        for e in lg.entries():
+            if not e.get("version_id"):
+                raise SampleError(f"{e['key']}: no version recorded; delete it by hand")
+            admin.delete_version(e["key"], e["version_id"])
+            prog.advance()
+        left = sorted({e["key"] for e in lg.entries() if admin.exists(e["key"])})
+        lg.remove()
+        if left:
+            say(f"cleanup: {len(left)} keys of run {lg.run_id} still have a version written by something else")
     prog.finish()
-    left = sorted({e["key"] for e in entries if admin.exists(e["key"])})
-    ledger.remove()
-    print(f"cleanup: deleted {len(entries)} object versions this run wrote; "
-          f"{len(left)} of those keys still have a version written by something else")
+    print(f"cleanup: deleted {len(entries)} object versions recorded by run {', '.join(run_ids)}")
     return len(entries)

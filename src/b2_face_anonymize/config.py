@@ -146,5 +146,10 @@ def today() -> str:
     return _dt.datetime.now(_dt.timezone.utc).date().isoformat()
 
 
+def new_run_id() -> str:
+    """Names one command's writes in the local cleanup ledger."""
+    return f"{utc_stamp()}-{secrets.token_hex(2)}"
+
+
 def utc_stamp() -> str:
     return _dt.datetime.now(_dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
