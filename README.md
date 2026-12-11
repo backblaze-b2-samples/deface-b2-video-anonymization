@@ -15,7 +15,8 @@ read only `anonymized/`, and labelers get time-limited links, never a key or a p
 ## Quick start
 
 You need a Backblaze B2 bucket, [uv](https://docs.astral.sh/uv/), and four application keys
-scoped as described in [Keys](#keys). `b2-face-anonymize` is a sample, not part of the official
+scoped as described in [Keys](#keys); [docs/setup-b2.md](docs/setup-b2.md) creates the private
+bucket and the keys step by step. `b2-face-anonymize` is a sample, not part of the official
 B2 CLI. It reads the variables in [.env.example](.env.example) from the environment or from a
 `.env` in the current directory.
 
@@ -128,7 +129,9 @@ configuration, 3 rejected key, 4 access denied, 5 storage or network, 6 unreadab
 ## Keys
 
 Create four application keys in the B2 web console (or with the B2 CLI), all for the same bucket.
-`<root>` is the prefix you pass with `--prefix`.
+`<root>` is the prefix you pass with `--prefix`. [docs/setup-b2.md](docs/setup-b2.md) walks through
+the bucket, the exact CLI commands for these keys, what the web console can and cannot set, and
+filling in `.env`.
 
 | Variables | Capabilities | File name prefix | Used for |
 |---|---|---|---|

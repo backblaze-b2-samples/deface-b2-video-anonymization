@@ -21,6 +21,7 @@ cp .env.example .env    # then fill in the bucket, region and the four keys
 The four keys are described in `.env.example` and in the README section "Keys". Each one is
 scoped to a prefix under the root you will use, so create them for that root before step 2,
 or pass a `--prefix` your keys already cover.
+New to B2? [setup-b2.md](setup-b2.md) creates the private bucket and the four keys, step by step.
 
 Expected: `make setup` ends with `Installed ... packages`; `b2-face-anonymize --help` lists the
 subcommands `ingest`, `anonymize`, `verify`, `release`, `cleanup` and `demo`.
