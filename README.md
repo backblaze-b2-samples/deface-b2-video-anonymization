@@ -158,6 +158,13 @@ on `CPUExecutionProvider`:
 | `examples/raw/depot-south/cam2-loading-bay.mp4` | video 1920x1080, 30 fps | 600 | 2 | 300 of 300 |
 | `examples/raw/depot-south/empty-bay-0002.jpg` | image 1280x720 | 0 | 0 | 0 of 1 |
 
+The demo uses synthetic portraits of people who do not exist, composited onto a generated
+background, because licensing and consent prevent this sample from publishing footage of real
+people. That is why the demo looks artificial. For results on real-world photos, see the
+before/after examples in the [deface project README](https://github.com/ORB-HD/deface#readme),
+which show a real street photo with default, box, mosaic and threshold variants. Detection stays
+best effort.
+
 ## Human spot-check
 
 **Pending a human.** No person has reviewed blurred frames from this sample yet. To record a
