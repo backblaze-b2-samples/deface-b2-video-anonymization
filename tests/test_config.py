@@ -72,3 +72,8 @@ def test_dotenv_fills_gaps_but_environment_wins(clean_env, monkeypatch):
     assert os.environ["B2_BUCKET_NAME"] == "from-dotenv"
     assert os.environ["B2_REGION"] == "ab-fake-001"
     monkeypatch.delenv("B2_BUCKET_NAME")
+
+
+def test_shown_paths_are_relative_inside_the_current_directory(clean_env):
+    from b2_face_anonymize.cli import _shown
+    assert _shown(os.path.join(os.getcwd(), ".local", "deliveries", "r1.json")) == os.path.join(".local", "deliveries", "r1.json")

@@ -342,8 +342,10 @@ def verify(layout: Layout, release: str, sites: list[str] | None = None, date: s
 
 # ---- deliver ------------------------------------------------------------------------------
 
-def redact(url: str) -> str:
-    return url.split("?", 1)[0] + "?<signature>"
+def redact(url: str, bucket: str) -> str:
+    """The link without its signature and without the bucket name."""
+    base = url.split("?", 1)[0].replace(f"/{bucket}/", "/<bucket>/", 1)
+    return base + "?<signature>"
 
 
 def deliver(layout: Layout, release: str, expires: int = 3600, out: str | None = None,
@@ -371,7 +373,7 @@ def deliver(layout: Layout, release: str, expires: int = 3600, out: str | None =
     if check:
         prog = Progress("fetch presigned links", len(items), "links")
     for it in items:
-        line = f"link  {it['key']}  {it['bytes']} bytes  sha256 {it['sha256']}  {it['url'] if show_links else redact(it['url'])}"
+        line = f"link  {it['key']}  {it['bytes']} bytes  sha256 {it['sha256']}  {it['url'] if show_links else redact(it['url'], store.bucket)}"
         if check:
             got = _fetch_sha(it["url"])
             it["fetched_sha256"] = got

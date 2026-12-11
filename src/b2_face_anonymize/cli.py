@@ -115,11 +115,17 @@ def run(args) -> None:
     elif args.cmd == "release":
         out, items = pl.deliver(_root(args, False), args.release, args.expires, args.out,
                                 args.show_links, args.check)
-        print(f"manifest  {out}  {len(items)} files, links expire in {args.expires}s")
+        print(f"manifest  {_shown(out)}  {len(items)} files, links expire in {args.expires}s")
     elif args.cmd == "cleanup":
         pl.cleanup(_root(args, False))
     elif args.cmd == "demo":
         demo(args)
+
+
+def _shown(path: str) -> str:
+    """A path relative to the current directory when it is inside it (no home paths in output)."""
+    rel = os.path.relpath(path)
+    return path if rel.startswith("..") else rel
 
 
 def demo(args) -> None:
@@ -140,7 +146,7 @@ def demo(args) -> None:
                                part_mib=args.part_size_mb)
         pl.verify(layout, release, sites, date)
         out, _ = pl.deliver(layout, release, 3600, None, args.show_links, check=True)
-        print(f"manifest  {out}")
+        print(f"manifest  {_shown(out)}")
         print("\nfaces per file (detections summed over frames; max faces in one frame):")
         for r in rows:
             print(f"  {r['raw_key'][len(layout.root):]:<48} {r['media']:<5}  detections {r['detections']:>4}"
@@ -154,6 +160,8 @@ def demo(args) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):  # results and progress stay in order when piped
+        sys.stdout.reconfigure(line_buffering=True)
     print("b2-face-anonymize: starting", file=sys.stderr, flush=True)
     args = build_parser().parse_args(argv)
     load_env()

@@ -47,5 +47,21 @@ def test_upload_sizes_keep_multipart_to_two_or_more_parts(threshold, part):
 
 
 def test_presigned_links_are_redacted_by_default():
-    assert pl.redact("https://s3.ab-fake-001.backblazeb2.com/b/k.mp4?query=abc") == \
-        "https://s3.ab-fake-001.backblazeb2.com/b/k.mp4?<signature>"
+    assert pl.redact("https://s3.ab-fake-001.backblazeb2.com/b/k.mp4?query=abc", "b") == \
+        "https://s3.ab-fake-001.backblazeb2.com/<bucket>/k.mp4?<signature>"
+
+
+def test_redacted_links_hide_the_bucket_name():
+    url = "https://s3.ab-fake-001.backblazeb2.com/my-private-bucket/fleet/anonymized/r1/a.mp4?query=abc"
+    shown = pl.redact(url, "my-private-bucket")
+    assert "my-private-bucket" not in shown
+    assert shown == "https://s3.ab-fake-001.backblazeb2.com/<bucket>/fleet/anonymized/r1/a.mp4?<signature>"
+
+
+def test_progress_lines_end_with_a_single_newline(capsys):
+    from b2_face_anonymize.progress import Progress
+    p = Progress("step", 2, "files")
+    p.advance(2)
+    p.finish()
+    err = capsys.readouterr().err
+    assert "\n\n" not in err and err.endswith("done\n")

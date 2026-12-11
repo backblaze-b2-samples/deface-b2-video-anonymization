@@ -61,8 +61,5 @@ class Progress:
     def finish(self) -> None:
         if self.total is not None and self.done < self.total:
             self.total = self.done or self.total
-        end = "\n" if not self.tty else ""
         prefix = "\r" if self.tty else ""
-        print(f"{prefix}{self._line()} done{end}", file=sys.stderr, flush=True)
-        if self.tty:
-            print(file=sys.stderr, flush=True)
+        print(f"{prefix}{self._line()} done", file=sys.stderr, flush=True)

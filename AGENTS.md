@@ -51,7 +51,8 @@ and a JSONL report row per file back to B2, and shares the release only through 
 ## Conventions
 
 - Credentials, bucket names, account and bucket ids, tokens and signed URLs never reach output,
-  logs or commits. Presigned links print with the query replaced by `<signature>` unless
+  logs or commits. Presigned links print with the bucket name replaced by `<bucket>` and the query by
+  `<signature>` unless
   `--show-links` is given; the delivery manifest is written with mode 600 under `.local/`.
   `.env` and `.local/` stay gitignored.
 - Results go to stdout; progress goes to stderr, animated only on a terminal. Steps over 10

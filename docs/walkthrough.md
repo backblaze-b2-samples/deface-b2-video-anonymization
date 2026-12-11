@@ -77,7 +77,7 @@ Expected: every line starts with `PASS`, including `release key cannot read raw/
 b2-face-anonymize release --prefix <prefix> --release first-release --check
 ```
 
-Expected: four `link` lines ending in `fetched, sha256 matches`, with the query shown as
+Expected: four `link` lines ending in `fetched, sha256 matches`, with the bucket shown as `<bucket>` and the query as
 `<signature>`. The full links are in the manifest; open one in a browser to watch a blurred
 clip. `--show-links` prints them on stdout instead (they embed the release key id).
 
