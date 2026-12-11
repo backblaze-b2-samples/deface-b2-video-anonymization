@@ -13,11 +13,11 @@ name and `<root>` is the root prefix you will pass to the sample with `--prefix`
 slash (for example `fleet-video/`).
 
 Set the root once, before you create the keys. The commands in this guide and in the
-[walkthrough](walkthrough.md) read it from the shell variable `B2_SAMPLE_ROOT`:
+[walkthrough](walkthrough.md) read it from the shell variable `B2_SAMPLE_ROOT`. This exports
+the root prefix for this sample's objects; the keys below are scoped to it, so set it first, and
+export it again in any new terminal:
 
 ```bash
-# Root prefix for this sample's objects. The keys below are scoped to it, so set it first;
-# export it again in any new terminal.
 export B2_SAMPLE_ROOT=deface-b2-video-anonymization/my-first-run/
 ```
 
@@ -40,12 +40,13 @@ reference is the [B2 Command Line Tool documentation](https://b2-command-line-to
 Backblaze also has a short tutorial,
 [Create a Bucket with the B2 Command-Line Tool](https://www.backblaze.com/docs/cloud-storage-create-a-bucket-with-the-cli).
 
-```bash
-# With no arguments, the command prompts for the key ID and the key, so neither ends up in
-# your shell history. See "Which key to authorize the CLI with" below.
-b2 account authorize
+- `b2 account authorize`: with no arguments, the command prompts for the key ID and the key, so
+  neither ends up in your shell history. See "Which key to authorize the CLI with" below.
+- `b2 bucket create <bucket> allPrivate`: `allPrivate` means every download needs a key or a
+  presigned link. It prints the new bucket's ID.
 
-# allPrivate: every download needs a key or a presigned link. Prints the new bucket's ID.
+```bash
+b2 account authorize
 b2 bucket create <bucket> allPrivate
 ```
 
@@ -70,8 +71,9 @@ create unrestricted keys, so it is just as powerful (see
 The sample itself only ever uses the four scoped keys below. When setup is done, remove the
 CLI's cached authorization:
 
+This removes the CLI's locally cached account authorization:
+
 ```bash
-# Removes the CLI's locally cached account authorization.
 b2 account clear
 ```
 
@@ -97,20 +99,24 @@ The CLI sets the exact capability list, so this is the way to get the four keys 
 the table. Each command prints the new key ID followed by the secret key. **The secret is
 printed only once**: copy both values into `.env` right away (step 3).
 
+The four commands below create, in order:
+
+- admin: used by ingest, by verify to read reports, and by cleanup (`deleteFiles` removes exact
+  versions).
+- raw reader: the anonymization job's only access to raw footage.
+- writer: uploads the anonymized release and the reports; it cannot read or list.
+- release: reads the anonymized release and signs the presigned links.
+
 ```bash
-# admin: ingest, reading reports in verify, and cleanup (deleteFiles removes exact versions).
 b2 key create --bucket <bucket> --name-prefix "${B2_SAMPLE_ROOT}" \
   deface-admin listBuckets,listFiles,readFiles,writeFiles,deleteFiles
 
-# raw reader: the anonymization job's only access to raw footage.
 b2 key create --bucket <bucket> --name-prefix "${B2_SAMPLE_ROOT}raw/" \
   deface-raw-reader listBuckets,listFiles,readFiles
 
-# writer: uploads the anonymized release and the reports; it cannot read or list.
 b2 key create --bucket <bucket> --name-prefix "${B2_SAMPLE_ROOT}" \
   deface-writer listBuckets,writeFiles
 
-# release: reads the anonymized release and signs the presigned links.
 b2 key create --bucket <bucket> --name-prefix "${B2_SAMPLE_ROOT}anonymized/" \
   deface-release listBuckets,listFiles,readFiles
 ```
@@ -119,8 +125,9 @@ Optional: add `--duration <seconds>` to any of these to make the key expire (see
 
 To check what you created:
 
+This lists every key with its bucket, expiry, file name prefix and capabilities (no secrets):
+
 ```bash
-# Lists every key with its bucket, expiry, file name prefix and capabilities (no secrets).
 b2 key list --long
 ```
 
@@ -165,8 +172,9 @@ refused where they must be.
 
 ## 3. Fill in `.env`
 
+`.env` is gitignored; never commit it.
+
 ```bash
-# .env is gitignored; never commit it.
 cp .env.example .env
 ```
 
@@ -187,11 +195,13 @@ same root you scoped the keys to as `--prefix`, for example
 Run `b2-face-anonymize cleanup` first: it needs the admin key. Deleting a key does not delete
 any data. Then delete the four keys:
 
-```bash
-# Shows each key's ID next to its name, so you can pick the four deface-* keys.
-b2 key list --long
+- `b2 key list --long`: shows each key's ID next to its name, so you can pick the four `deface-*`
+  keys.
+- `b2 key delete <applicationKeyId>`: revokes one key immediately; repeat for each of the four
+  key IDs.
 
-# Revokes one key immediately; repeat for each of the four key IDs.
+```bash
+b2 key list --long
 b2 key delete <applicationKeyId>
 ```
 

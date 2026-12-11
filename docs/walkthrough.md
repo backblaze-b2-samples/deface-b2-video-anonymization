@@ -10,12 +10,15 @@ command reads the `B2_*` variables from the environment or from `.env` in the cu
 
 ## 1. Set up
 
+`make install` puts `b2-face-anonymize` on your PATH (it runs `uv tool install --editable .`).
+Then copy `.env.example` to `.env` and fill in the bucket, region and the four keys.
+
 ```bash
 git clone https://github.com/backblaze-b2-samples/deface-b2-video-anonymization.git
 cd deface-b2-video-anonymization
 make setup
-make install            # puts b2-face-anonymize on your PATH (uv tool install --editable .)
-cp .env.example .env    # then fill in the bucket, region and the four keys
+make install
+cp .env.example .env
 ```
 
 The four keys are described in `.env.example` and in the README section "Keys". Each one is
@@ -29,9 +32,10 @@ subcommands `ingest`, `anonymize`, `verify`, `release`, `cleanup` and `demo`.
 
 ## 2. Upload the raw footage
 
+This writes to B2 with the admin key: `raw/<site>/<date>/<file>`, one site per directory.
+Files over 5 MiB go through a multipart upload; every file is read back and its SHA-256 checked.
+
 ```bash
-# Writes to B2 with the admin key: raw/<site>/<date>/<file>, one site per directory.
-# Files over 5 MiB go through a multipart upload; every file is read back and its SHA-256 checked.
 b2-face-anonymize ingest examples/raw/depot-north examples/raw/depot-south \
   --prefix "$B2_SAMPLE_ROOT" --multipart-threshold-mb 5 --part-size-mb 5
 ```
@@ -49,9 +53,10 @@ raw  <prefix>raw/depot-south/<date>/cam2-loading-bay.mp4  5290456 bytes  sha256 
 
 ## 3. Blur the faces
 
+This reads `raw/` with the raw-reader key, runs deface on the CPU, and writes
+`anonymized/<release>/` and `reports/<release>/<UTC time>.jsonl` with the write-only writer key.
+
 ```bash
-# Reads raw/ with the raw-reader key, runs deface on the CPU, writes anonymized/<release>/
-# and reports/<release>/<UTC time>.jsonl with the write-only writer key.
 b2-face-anonymize anonymize --prefix "$B2_SAMPLE_ROOT" --release first-release \
   --multipart-threshold-mb 5 --part-size-mb 5
 ```
@@ -67,9 +72,10 @@ detections over 125 frames for `cam1-entrance.mp4`, 600 over 300 frames for
 
 ## 4. Check the release
 
+This reads reports with the admin key, `raw/` with the raw-reader key and the release with the
+release key, then tries reads each key must be refused.
+
 ```bash
-# Reads reports with the admin key, raw/ with the raw-reader key and the release with the
-# release key, then tries reads each key must be refused.
 b2-face-anonymize verify --prefix "$B2_SAMPLE_ROOT" --release first-release
 ```
 
@@ -78,9 +84,10 @@ Expected: every line starts with `PASS`, including `release key cannot read raw/
 
 ## 5. Share the release
 
+This signs a GET link per anonymized file with the release key, writes the manifest
+`.local/deliveries/first-release.json` (mode 600) and fetches each link to compare SHA-256.
+
 ```bash
-# Signs a GET link per anonymized file with the release key, writes the manifest
-# .local/deliveries/first-release.json (mode 600) and fetches each link to compare SHA-256.
 b2-face-anonymize release --prefix "$B2_SAMPLE_ROOT" --release first-release --check
 ```
 
@@ -90,9 +97,10 @@ clip. `--show-links` prints them on stdout instead (they embed the release key i
 
 ## 6. Clean up
 
+This deletes, with the admin key, exactly the object versions that steps 2 and 3 recorded on
+this machine under their run ids; nothing else under `<prefix>` is touched.
+
 ```bash
-# Deletes, with the admin key, exactly the object versions that steps 2 and 3 recorded on this
-# machine under their run ids; nothing else under <prefix> is touched.
 b2-face-anonymize cleanup --prefix "$B2_SAMPLE_ROOT" --run <run id of step 2> --run <run id of step 3>
 ```
 

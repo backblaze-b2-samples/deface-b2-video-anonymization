@@ -20,13 +20,16 @@ bucket and the keys step by step. `b2-face-anonymize` is a sample, not part of t
 B2 CLI. It reads the variables in [.env.example](.env.example) from the environment or from a
 `.env` in the current directory.
 
+Copy `.env.example` to `.env`, then fill in the bucket, region and the four keys. The `demo`
+command uploads `examples/raw` to B2, blurs the faces on CPU, checks the result, signs and
+fetches the links, then deletes exactly what it wrote; `--prefix` must be the root your keys
+are scoped to.
+
 ```bash
 uv tool install git+https://github.com/backblaze-b2-samples/deface-b2-video-anonymization
 git clone https://github.com/backblaze-b2-samples/deface-b2-video-anonymization.git
 cd deface-b2-video-anonymization
-cp .env.example .env    # then fill in the bucket, region and the four keys
-# Uploads examples/raw to B2, blurs the faces on CPU, checks the result, signs and fetches the
-# links, then deletes exactly what it wrote. --prefix must be the root your keys are scoped to.
+cp .env.example .env
 b2-face-anonymize demo --prefix "$B2_SAMPLE_ROOT"
 ```
 
