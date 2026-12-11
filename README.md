@@ -177,11 +177,15 @@ best effort.
 
 ## Human spot-check
 
-**Pending a human.** No person has reviewed blurred frames from this sample yet. To record a
-check: run `b2-face-anonymize demo --prefix "$B2_SAMPLE_ROOT" --keep`, open the links in the manifest,
-step through each clip, and note here who checked which files, on what date, and what they
-found. Remove the kept objects afterwards with the `cleanup --prefix "$B2_SAMPLE_ROOT" --run <run id>`
-command the demo prints.
+Checked by a maintainer on 2026-12-11, on the anonymized demo release made from `examples/` (the four
+files in the table above): every synthetic face in `badge-check-0001.jpg`, `cam1-entrance.mp4` and
+`cam2-loading-bay.mp4` was blurred in the frames reviewed, the rest of each frame was unchanged, and
+`empty-bay-0002.jpg` had no blur. The walkthrough and [docs/setup-b2.md](docs/setup-b2.md) were
+followed end to end against B2.
+
+To check your own footage, run `b2-face-anonymize demo --prefix "$B2_SAMPLE_ROOT" --keep` or your own
+release, open the links in the manifest, step through each clip, and remove the kept objects
+afterwards with the `cleanup --prefix "$B2_SAMPLE_ROOT" --run <run id>` command the demo prints.
 
 ## How it works
 
