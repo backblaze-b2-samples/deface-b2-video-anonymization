@@ -51,6 +51,7 @@ onnxruntime builds, so yours can differ.
 
 ```text
 b2-face-anonymize: starting
+run  <run id>  (cleanup --prefix <prefix> --run <run id> deletes what this command writes)
 demo: 4 files under <prefix>, release <release> [0s]
 ingest: 4 files, 7.1 MB, into <prefix>raw/ [0s]
 upload 3 of 4 <prefix>raw/depot-south/<date>/cam2-loading-bay.mp4 (multipart, 2 parts): 5.3 MB/5.3 MB (100%) [3s] done
@@ -89,11 +90,12 @@ faces per file (detections summed over frames; max faces in one frame):
   raw/depot-north/<date>/cam1-entrance.mp4     video  detections  250  max faces/frame 2  1280x720 25 fps 125 frames
   raw/depot-south/<date>/cam2-loading-bay.mp4  video  detections  600  max faces/frame 2  1920x1080 30 fps 300 frames
   raw/depot-south/<date>/empty-bay-0002.jpg    image  detections    0  max faces/frame 0  1280x720
-kept: clean up later with: b2-face-anonymize cleanup --prefix <prefix>
+kept: clean up later with: b2-face-anonymize cleanup --prefix <prefix> --run <run id>
 ```
 
 Without `--keep`, the demo ends with
-`cleanup: deleted 9 object versions this run wrote; 0 of those keys still have a version written by something else`.
+`cleanup: deleted 9 object versions recorded by run <run id>`: only what this demo wrote, never
+the objects of an earlier kept demo under the same prefix.
 The full links are in the manifest `.local/deliveries/<release>.json` (mode 600); open one to
 watch a blurred clip.
 
