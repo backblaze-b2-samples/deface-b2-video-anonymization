@@ -4,7 +4,7 @@ Anonymize the example footage in `examples/raw/` step by step: upload it as rest
 footage, blur the faces on CPU, check the release, and share it through presigned links. Every
 command reads the `B2_*` variables from the environment or from `.env` in the current directory.
 
-`<prefix>` below is the root prefix that step 2 prints, `<date>` is today's date (UTC) and
+`<prefix>` below is the root prefix your keys are scoped to (for example `fleet-video/`), `<date>` is today's date (UTC) and
 `<bucket>` is your bucket. The example clips show StyleGAN-generated people who do not exist
 (see [ASSETS.md](../ASSETS.md)).
 
@@ -34,9 +34,10 @@ b2-face-anonymize ingest examples/raw/depot-north examples/raw/depot-south \
   --prefix <prefix> --multipart-threshold-mb 5 --part-size-mb 5
 ```
 
-The first stdout line is `run  <run id>  (...)`: keep the id, step 6 uses it. Without
-`--prefix`, `ingest` picks a fresh `deface-b2-video-anonymization/<UTC time>-<4 hex>/`
-and prints it; pass that value to every later command.
+stdout shows a `run  <run id>  (...)` line before the uploads: keep the id, step 6 uses it.
+If you leave out `--prefix`, `ingest` picks a fresh
+`deface-b2-video-anonymization/<UTC time>-<4 hex>/`, prints it on a `prefix` line before the
+`run` line, and you pass that value to every later command (your keys must cover it).
 
 Expected: four `raw` lines on stdout, one per file, for example
 

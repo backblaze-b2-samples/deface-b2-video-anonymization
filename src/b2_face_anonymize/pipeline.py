@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime as _dt
 import hashlib
 import json
+import math
 import os
 import tempfile
 import urllib.error
@@ -74,6 +75,8 @@ class Ledger:
     """
 
     def __init__(self, root: str, run_id: str | None = None):
+        self.root = root
+        self.recorded = 0
         self.run_id = run_id or new_run_id()
         if not RUN_RE.match(self.run_id):
             raise ConfigError(f"run id {self.run_id!r} must be letters, digits, '.', '_' or '-'")
@@ -94,6 +97,7 @@ class Ledger:
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
         with open(self.path, "a", encoding="utf-8") as f:
             f.write(json.dumps({"key": up.key, "version_id": up.version_id}) + "\n")
+        self.recorded += 1
 
     def entries(self) -> list[dict]:
         if not os.path.isfile(self.path):
@@ -107,6 +111,9 @@ class Ledger:
 
 
 def _sizes(threshold_mib: float, part_mib: float) -> tuple[int, int]:
+    for flag, v in (("--multipart-threshold-mb", threshold_mib), ("--part-size-mb", part_mib)):
+        if not math.isfinite(v):
+            raise ConfigError(f"{flag} must be a finite number")
     part = int(part_mib * MiB)
     threshold = int(threshold_mib * MiB)
     if part < 5 * MiB:
@@ -249,7 +256,7 @@ def anonymize(layout: Layout, release: str, sites: list[str] | None = None, date
         print(f"anonymized  {out_key}  detections {res.detections}  max faces/frame {res.max_faces_per_frame}"
               f"  frames {res.frames}  {up.size} bytes  sha256 {sha}  upload {row['upload']}")
     report_key = layout.reports(release) + utc_stamp() + ".jsonl"
-    body = "".join(json.dumps(r, sort_keys=True) + "\n" for r in rows).encode()
+    body = report_body(rows)
     up = writer.put_bytes(report_key, body, "application/x-ndjson", hashlib.sha256(body).hexdigest())
     ledger.record(up)
     print(f"report  {report_key}  {len(rows)} rows  {up.size} bytes  sha256 {up.sha256}")
@@ -257,6 +264,11 @@ def anonymize(layout: Layout, release: str, sites: list[str] | None = None, date
     if failed:
         raise MediaError(f"{len(failed)} of {len(rows)} files could not be anonymized (see their report rows)")
     return rows, report_key
+
+
+def report_body(rows: list[dict]) -> bytes:
+    """JSONL, strict: a NaN or infinity raises instead of writing invalid JSON."""
+    return "".join(json.dumps(r, sort_keys=True, allow_nan=False) + "\n" for r in rows).encode()
 
 
 # ---- verify -------------------------------------------------------------------------------
@@ -389,7 +401,8 @@ def deliver(layout: Layout, release: str, expires: int = 3600, out: str | None =
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
-        json.dump({"release": release, "signed_by": "release key", "files": items}, f, indent=2)
+        json.dump({"release": release, "signed_by": "release key", "files": items}, f, indent=2,
+                  allow_nan=False)
     if check:
         prog = Progress("fetch presigned links", len(items), "links")
     for it in items:

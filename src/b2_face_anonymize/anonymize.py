@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import math
 import os
 from dataclasses import dataclass, field
 
@@ -61,6 +62,9 @@ class Result:
 
 
 def check_settings(threshold: float, mask_scale: float) -> None:
+    for flag, v in (("--threshold", threshold), ("--mask-scale", mask_scale)):
+        if not math.isfinite(v):
+            raise ConfigError(f"{flag} must be a finite number")
     if not 0.0 < threshold < 1.0:
         raise ConfigError("--threshold must be between 0 and 1 (exclusive)")
     if mask_scale < 1.0:

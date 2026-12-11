@@ -45,7 +45,11 @@ delivery manifest it writes (mode 600), and `--show-links` prints them in full.
 ## Expected output
 
 From `b2-face-anonymize demo --prefix <prefix> --keep` (stdout and stderr together). `<prefix>`,
-`<date>`, `<release>` and `<bucket>` stand for your values. Progress lines are trimmed. The raw
+`<date>`, `<release>`, `<run id>` and `<bucket>` stand for your values. Trimmed: most progress
+lines (the per-step `starting` and periodic lines), 3 of the 4 `link` lines, and the per-file
+`PASS` lines of the other three files (each file gets the same read back, unchanged, resolution
+and outside-faces lines, plus changed inside detected faces when it has faces; 27 PASS lines in
+all, every one shown in a real run). The raw
 SHA-256 values match the files in `examples/`; the anonymized ones depend on the ffmpeg and
 onnxruntime builds, so yours can differ.
 

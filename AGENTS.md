@@ -57,7 +57,8 @@ and a JSONL report row per file back to B2, and shares the release only through 
   `.env` and `.local/` stay gitignored.
 - Results go to stdout; progress goes to stderr, animated only on a terminal. Steps over 10
   seconds (downloads, uploads, frame loops) announce themselves and show n of N or bytes.
-- Settings are validated before any B2 call or model load (`anonymize.check_settings`).
+- Every option is validated (finite numbers, ranges, names) before any B2 call, model load or
+  run id (`cli.validate`, `anonymize.check_settings`); report JSON is written strictly (no NaN).
 - Errors are `config.SampleError` subclasses with distinct exit codes: config 2, auth 3,
   denied 4, storage 5, media 6, verify 7. Messages name the role, operation and object key, never
   a secret.

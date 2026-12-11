@@ -3,12 +3,13 @@ anonymized release through presigned links. Results go to stdout, progress to st
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import sys
 
 from . import pipeline as pl
 from .anonymize import check_settings
-from .config import ConfigError, SampleError, default_prefix, load_env, normalize_prefix, today, utc_stamp
+from .config import ConfigError, SampleError, check_date, check_release, check_site, default_prefix, load_env, normalize_prefix, today, utc_stamp
 from .progress import say
 
 
@@ -117,7 +118,6 @@ def run(args) -> None:
                   args.multipart_threshold_mb, args.part_size_mb, ledger=ledger)
     elif args.cmd == "anonymize":
         layout = _root(args, False)
-        check_settings(args.threshold, args.mask_scale)  # before any B2 call or model load
         pl.anonymize(layout, args.release, args.sites, args.date, args.threshold,
                      args.mask_scale, args.crf, args.multipart_threshold_mb, args.part_size_mb,
                      ledger=_run(layout))
@@ -139,8 +139,40 @@ def run(args) -> None:
         demo(args)
 
 
+_CURRENT: list[pl.Ledger] = []  # the run of this invocation, for the interrupt message
+
+FLOAT_OPTIONS = ("threshold", "mask_scale", "multipart_threshold_mb", "part_size_mb")
+
+
+def validate(args) -> None:
+    """Every option, before any B2 call, model load or run id."""
+    for name in FLOAT_OPTIONS:
+        v = getattr(args, name, None)
+        if v is not None and not math.isfinite(v):
+            raise ConfigError(f"--{name.replace('_', '-')} must be a finite number")
+    if getattr(args, "prefix", None):
+        normalize_prefix(args.prefix)
+    if getattr(args, "threshold", None) is not None:
+        check_settings(args.threshold, args.mask_scale)
+    if getattr(args, "crf", None) is not None and not 0 <= args.crf <= 51:
+        raise ConfigError("--crf must be between 0 and 51")
+    if getattr(args, "part_size_mb", None) is not None:
+        pl._sizes(args.multipart_threshold_mb, args.part_size_mb)
+    if getattr(args, "date", None):
+        check_date(args.date)
+    if getattr(args, "release", None):
+        check_release(args.release)
+    for site in (getattr(args, "sites", None) or []) + ([args.site] if getattr(args, "site", None) else []):
+        check_site(site)
+    if getattr(args, "date", None) and getattr(args, "sites", "unset") is None:
+        raise ConfigError("--date needs --site (raw keys are raw/<site>/<date>/<file>)")
+    if getattr(args, "expires", None) is not None and not 60 <= args.expires <= 7 * 24 * 3600:
+        raise ConfigError("--expires must be between 60 seconds and 7 days")
+
+
 def _run(layout: pl.Layout) -> pl.Ledger:
     ledger = pl.Ledger(layout.root)
+    _CURRENT.append(ledger)
     print(f"run  {ledger.run_id}  (cleanup --prefix {layout.root} --run {ledger.run_id} deletes what this command writes)")
     return ledger
 
@@ -192,13 +224,23 @@ def main(argv: list[str] | None = None) -> int:
     print("b2-face-anonymize: starting", file=sys.stderr, flush=True)
     args = build_parser().parse_args(argv)
     load_env()
+    _CURRENT.clear()
     try:
+        validate(args)
         run(args)
     except SampleError as e:
         print(f"error ({e.kind}): {e}", file=sys.stderr)
         return e.exit_code
     except KeyboardInterrupt:
-        print("interrupted: rerun the command; cleanup --prefix removes what was written", file=sys.stderr)
+        written = [lg for lg in _CURRENT if lg.entries()]
+        if written:
+            lg = written[0]
+            print(f"interrupted: {len(lg.entries())} object versions were written; delete them with: "
+                  f"b2-face-anonymize cleanup --prefix {lg.root} --run {lg.run_id}", file=sys.stderr)
+        elif any(lg.recorded for lg in _CURRENT):
+            print("interrupted: what this run wrote was already deleted; rerun the command", file=sys.stderr)
+        else:
+            print("interrupted: nothing was written to B2; rerun the command", file=sys.stderr)
         return 130
     return 0
 
