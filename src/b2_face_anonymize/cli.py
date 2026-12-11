@@ -9,7 +9,7 @@ import sys
 
 from . import pipeline as pl
 from .anonymize import check_settings
-from .config import ConfigError, SampleError, check_date, check_release, check_site, default_prefix, load_env, normalize_prefix, today, utc_stamp
+from .config import AccessDenied, ConfigError, SampleError, check_date, check_release, check_site, default_prefix, load_env, normalize_prefix, today, utc_stamp
 from .progress import say
 
 
@@ -218,6 +218,11 @@ def demo(args) -> None:
             ledger.remove()
 
 
+# A refusal almost always means --prefix differs from the root the keys were created for.
+DENIED_HINT = ('. Check that --prefix is the root this key was created for '
+               '(see docs/setup-b2.md, "If it does not work").')
+
+
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):  # results and progress stay in order when piped
         sys.stdout.reconfigure(line_buffering=True)
@@ -229,7 +234,8 @@ def main(argv: list[str] | None = None) -> int:
         print("b2-face-anonymize: starting", file=sys.stderr, flush=True)  # only a command that will do work
         run(args)
     except SampleError as e:
-        print(f"error ({e.kind}): {e}", file=sys.stderr)
+        hint = DENIED_HINT if isinstance(e, AccessDenied) else ""
+        print(f"error ({e.kind}): {e}{hint}", file=sys.stderr)
         return e.exit_code
     except KeyboardInterrupt:
         written = [lg for lg in _CURRENT if lg.entries()]

@@ -77,3 +77,23 @@ def test_dotenv_fills_gaps_but_environment_wins(clean_env, monkeypatch):
 def test_shown_paths_are_relative_inside_the_current_directory(clean_env):
     from b2_face_anonymize.cli import _shown
     assert _shown(os.path.join(os.getcwd(), ".local", "deliveries", "r1.json")) == os.path.join(".local", "deliveries", "r1.json")
+
+
+def test_access_denied_points_at_the_prefix_the_key_was_created_for(fake_env, monkeypatch, capsys):
+    from botocore.exceptions import ClientError
+
+    from b2_face_anonymize import cli
+    from b2_face_anonymize.storage import translate
+
+    def denied(args):
+        err = ClientError({"Error": {"Code": "AccessDenied", "Message": "server text"},
+                           "ResponseMetadata": {"HTTPStatusCode": 403}}, "ListObjectsV2")
+        raise translate(err, "raw-reader", "list_objects_v2", "fleet/raw/")
+    monkeypatch.setattr(cli, "run", denied)
+    code = main(["anonymize", "--prefix", "fleet/", "--release", "r1"])
+    err = capsys.readouterr().err
+    assert code == c.AccessDenied.exit_code == 4
+    assert ("error (denied): raw-reader key is not allowed to list_objects_v2 fleet/raw/: "
+            "AccessDenied (HTTP 403). Check that --prefix is the root this key was created for "
+            '(see docs/setup-b2.md, "If it does not work").') in err
+    assert "placeholder-b2_raw_reader_key" not in err
