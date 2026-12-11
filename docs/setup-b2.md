@@ -55,29 +55,43 @@ get time-limited presigned links instead.
 
 ### Which key to authorize the CLI with
 
-Creating keys needs the `writeKeys` capability, deleting them needs `deleteKeys`, and
-creating a bucket needs `writeBuckets` (see
+Use the master application key, once, for this one-time setup only. Creating keys needs the
+`writeKeys` capability, deleting them needs `deleteKeys`, and creating a bucket needs
+`writeBuckets` (see
 [key create](https://b2-command-line-tool.readthedocs.io/en/master/subcommands/key_create.html),
 [key delete](https://b2-command-line-tool.readthedocs.io/en/master/subcommands/key_delete.html)
-and [bucket create](https://b2-command-line-tool.readthedocs.io/en/master/subcommands/bucket_create.html)).
-Authorize the CLI with a key that has those capabilities, or with the master application key
-only for this one-time setup.
+and [bucket create](https://b2-command-line-tool.readthedocs.io/en/master/subcommands/bucket_create.html));
+the master key has all of them.
 
-Do not use the master key, or any key with `writeKeys`, for routine work. The master key has
-every capability on every bucket, with no prefix and no expiry, and a key with `writeKeys` can
-create unrestricted keys, so it is just as powerful (see
+Where to find it: in the web console, under **B2 Cloud Storage**, click **Application Keys**.
+The **Master Application Key** section has the **Generate New Master Application Key** button
+(see [Create and Manage App Keys](https://www.backblaze.com/docs/cloud-storage-create-and-manage-app-keys)).
+The console shows the master key only when you generate it. **Generating a new master key
+invalidates the previous one**, so anything still using the old master key stops working. If
+you already have the master key ID and key saved somewhere safe, use those instead of
+generating a new one.
+
+Run `b2 account authorize` (no arguments) and paste the master key ID and key when prompted.
+The b2 CLI also reads `B2_APPLICATION_KEY_ID` and `B2_APPLICATION_KEY` from the environment
+and then uses them instead of the master key, so run it in a terminal where those two
+variables are not exported (they belong only in `.env`, see step 3).
+
+Do not use the master key for anything else. It has every capability on every bucket, with no
+prefix and no expiry (see
 [Application Keys](https://www.backblaze.com/docs/cloud-storage-application-keys) and
 [Application Key Capabilities](https://www.backblaze.com/docs/cloud-storage-application-key-capabilities)).
-The sample itself only ever uses the four scoped keys below. When setup is done, remove the
-CLI's cached authorization:
-
-This removes the CLI's locally cached account authorization:
+The sample itself only ever uses the four scoped keys below. When setup is done, this removes
+the CLI's locally cached authorization, so the master key is no longer stored on this machine:
 
 ```bash
 b2 account clear
 ```
 
 ## 2. Create the four application keys
+
+**The keys work only for the root they were created for.** If you change `B2_SAMPLE_ROOT`
+(or pass a different `--prefix`), B2 refuses the requests with `AccessDenied`: create four new
+keys for the new root.
 
 All four keys are for the same bucket. Each one is limited to a file name prefix under
 `<root>`.
@@ -213,3 +227,16 @@ Expiry: a key created with `--duration <seconds>` (or a duration in the console 
 working and disappears when the time is up. That limits the damage of a key you forget to
 delete or that leaks, which suits keys made only to try this sample. The console accepts up
 to just under 1,000 days.
+
+## If it does not work
+
+Error messages from the sample start with `error (<class>):`. Each row below shows what you see,
+the likely cause and what to do.
+
+| What you see | Likely cause | What to do |
+|---|---|---|
+| `error (denied): ... is not allowed to ...: AccessDenied (HTTP 403)` (exit code 4) | The `--prefix` you passed is not the root the keys were created for, or `B2_SAMPLE_ROOT` is not exported in this terminal, so `--prefix "$B2_SAMPLE_ROOT"` is empty or different. | Run `echo "$B2_SAMPLE_ROOT"` and compare it with the file name prefixes that `b2 key list --long` shows for the four `deface-*` keys. Export the root the keys were made for, or create four new keys for the new root (step 2). |
+| `error (auth): ... key was rejected on ...: SignatureDoesNotMatch (HTTP 403)` or `... InvalidAccessKeyId (HTTP 403)` (exit code 3) | In `.env`, a key ID and its secret are swapped, mistyped, or belong to different keys. | Copy both values again into the `..._KEY_ID` and `..._KEY` variables of the role the message names. If the secret is lost, create that key again: B2 shows it only once. |
+| `error (config): missing environment variables: ...` (exit code 2) | `.env` is not filled in, or the command runs from a directory without the `.env`. | Fill in `.env` (step 3) and run the command from the sample's directory, where `.env` is. |
+| The b2 CLI creates, lists or deletes keys with an unexpected key, or is refused while you are authorized with the master key | `B2_APPLICATION_KEY_ID` and `B2_APPLICATION_KEY` are exported in your shell, and the b2 CLI uses them instead of the authorized master key. | Open a new terminal where those two variables are not exported, then run `b2 account authorize` again. |
+| `zsh: command not found: #` or `no such file or directory` after pasting a command | An older copy of these docs had comments inside the command blocks, or a `<placeholder>` such as `<bucket>` was pasted without being replaced. | Copy the command block again from this version of the guide, and replace every `<...>` placeholder with your own value. |

@@ -26,6 +26,8 @@ scoped to a prefix under the root you will use, so create them for that root bef
 or pass a `--prefix` your keys already cover.
 New to B2? [setup-b2.md](setup-b2.md) creates the private bucket and the four keys, step by step.
 The commands below pass `--prefix "$B2_SAMPLE_ROOT"`, so export `B2_SAMPLE_ROOT` as in [setup-b2.md](setup-b2.md) in every terminal you use.
+The keys work only for the root they were created for: if you change `B2_SAMPLE_ROOT`, create new keys for it.
+If a command fails, see [If it does not work](setup-b2.md#if-it-does-not-work).
 
 Expected: `make setup` ends with `Installed ... packages`; `b2-face-anonymize --help` lists the
 subcommands `ingest`, `anonymize`, `verify`, `release`, `cleanup` and `demo`.

@@ -137,7 +137,8 @@ configuration, 3 rejected key, 4 access denied, 5 storage or network, 6 unreadab
 Create four application keys in the B2 web console (or with the B2 CLI), all for the same bucket.
 `<root>` is the prefix you pass with `--prefix`. [docs/setup-b2.md](docs/setup-b2.md) walks through
 the bucket, the exact CLI commands for these keys, what the web console can and cannot set, and
-filling in `.env`.
+filling in `.env`. The keys work only for the `<root>` they were created for. If a command
+fails, see [If it does not work](docs/setup-b2.md#if-it-does-not-work).
 
 | Variables | Capabilities | File name prefix | Used for |
 |---|---|---|---|
