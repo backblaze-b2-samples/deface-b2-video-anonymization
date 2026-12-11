@@ -221,12 +221,12 @@ def demo(args) -> None:
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):  # results and progress stay in order when piped
         sys.stdout.reconfigure(line_buffering=True)
-    print("b2-face-anonymize: starting", file=sys.stderr, flush=True)
-    args = build_parser().parse_args(argv)
+    args = build_parser().parse_args(argv)  # --help and usage errors print only their own output
     load_env()
     _CURRENT.clear()
     try:
         validate(args)
+        print("b2-face-anonymize: starting", file=sys.stderr, flush=True)  # only a command that will do work
         run(args)
     except SampleError as e:
         print(f"error ({e.kind}): {e}", file=sys.stderr)
