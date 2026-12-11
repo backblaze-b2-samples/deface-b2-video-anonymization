@@ -5,9 +5,25 @@ import sys
 import time
 
 _START = time.monotonic()
+_LIVE = False  # an animated line is on the terminal, with no newline after it yet
+
+
+def clear() -> None:
+    """Erase the animated progress line, if one is showing, so the next output starts on a clean line."""
+    global _LIVE
+    if _LIVE:
+        _LIVE = False
+        print("\r\x1b[K", end="", file=sys.stderr, flush=True)
+
+
+def emit(line: str) -> None:
+    """Print a result line on stdout, never glued to an animated progress line on the terminal."""
+    clear()
+    print(line, flush=True)
 
 
 def say(message: str) -> None:
+    clear()
     print(f"{message} [{time.monotonic() - _START:.0f}s]", file=sys.stderr, flush=True)
 
 
@@ -28,6 +44,7 @@ class Progress:
         self.tty = sys.stderr.isatty()
         self.started = time.monotonic()
         self.last = 0.0
+        clear()
         size = f" ({self._fmt(total)})" if total else ""
         print(f"{label}: starting{size}", file=sys.stderr, flush=True)
 
@@ -48,11 +65,13 @@ class Progress:
         return f"{self.label}: {body} [{time.monotonic() - self.started:.0f}s]"
 
     def advance(self, n: float = 1) -> None:
+        global _LIVE
         self.done += n
         now = time.monotonic()
         if self.tty:
             if now - self.last >= 0.1:
                 self.last = now
+                _LIVE = True
                 print("\r" + self._line(), end="", file=sys.stderr, flush=True)
         elif now - self.last >= self.every:
             self.last = now
@@ -61,5 +80,5 @@ class Progress:
     def finish(self) -> None:
         if self.total is not None and self.done < self.total:
             self.total = self.done or self.total
-        prefix = "\r" if self.tty else ""
-        print(f"{prefix}{self._line()} done", file=sys.stderr, flush=True)
+        clear()
+        print(f"{self._line()} done", file=sys.stderr, flush=True)

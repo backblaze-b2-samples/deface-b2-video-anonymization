@@ -33,7 +33,7 @@ from .config import (
     new_run_id,
     utc_stamp,
 )
-from .progress import Progress, human_bytes, say
+from .progress import Progress, emit, human_bytes, say
 from .storage import MB, Store, Upload, sha256_file
 
 MiB = 1024 * 1024
@@ -161,7 +161,7 @@ def ingest(layout: Layout, items: list[tuple[str, str]], date: str, threshold_mi
         up = _upload(admin, ledger, key, path, sha, threshold, part, f"upload {n} of {len(files)} {key}")
         _read_back(admin, key, up.size, sha)
         out.append(up)
-        print(f"raw  {key}  {up.size} bytes  sha256 {sha}  upload {'multipart ' + str(up.parts) + ' parts' if up.parts else 'put_object'}")
+        emit(f"raw  {key}  {up.size} bytes  sha256 {sha}  upload {'multipart ' + str(up.parts) + ' parts' if up.parts else 'put_object'}")
     return out
 
 
@@ -253,13 +253,13 @@ def anonymize(layout: Layout, release: str, sites: list[str] | None = None, date
                    sample_regions=res.sample_regions(),
                    processed_at=_dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"))
         rows.append(row)
-        print(f"anonymized  {out_key}  detections {res.detections}  max faces/frame {res.max_faces_per_frame}"
-              f"  frames {res.frames}  {up.size} bytes  sha256 {sha}  upload {row['upload']}")
+        emit(f"anonymized  {out_key}  detections {res.detections}  max faces/frame {res.max_faces_per_frame}"
+             f"  frames {res.frames}  {up.size} bytes  sha256 {sha}  upload {row['upload']}")
     report_key = layout.reports(release) + utc_stamp() + ".jsonl"
     body = report_body(rows)
     up = writer.put_bytes(report_key, body, "application/x-ndjson", hashlib.sha256(body).hexdigest())
     ledger.record(up)
-    print(f"report  {report_key}  {len(rows)} rows  {up.size} bytes  sha256 {up.sha256}")
+    emit(f"report  {report_key}  {len(rows)} rows  {up.size} bytes  sha256 {up.sha256}")
     failed = [r["raw_key"] for r in rows if r["status"] != "ok"]
     if failed:
         raise MediaError(f"{len(failed)} of {len(rows)} files could not be anonymized (see their report rows)")
@@ -293,7 +293,7 @@ def verify(layout: Layout, release: str, sites: list[str] | None = None, date: s
 
     def check(name: str, ok: bool, detail: str = "") -> None:
         checks.append((name, ok, detail))
-        print(f"{'PASS' if ok else 'FAIL'}  {name}" + (f": {detail}" if detail else ""))
+        emit(f"{'PASS' if ok else 'FAIL'}  {name}" + (f": {detail}" if detail else ""))
 
     say(f"verify: reading reports under {layout.reports(release)} with the admin key")
     rows: dict[str, dict] = {}
@@ -414,7 +414,7 @@ def deliver(layout: Layout, release: str, expires: int = 3600, out: str | None =
                 raise VerifyError(f"{it['key']}: presigned link returned different bytes")
             prog.advance()
             line += "  fetched, sha256 matches"
-        print(line)
+        emit(line)
     if check:
         prog.finish()
     return out, items
@@ -464,5 +464,5 @@ def cleanup(layout: Layout, run_ids: list[str]) -> int:
         if left:
             say(f"cleanup: {len(left)} keys of run {lg.run_id} still have a version written by something else")
     prog.finish()
-    print(f"cleanup: deleted {len(entries)} object versions recorded by run {', '.join(run_ids)}")
+    emit(f"cleanup: deleted {len(entries)} object versions recorded by run {', '.join(run_ids)}")
     return len(entries)

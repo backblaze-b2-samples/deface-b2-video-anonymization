@@ -10,7 +10,7 @@ import sys
 from . import pipeline as pl
 from .anonymize import check_settings
 from .config import AccessDenied, ConfigError, SampleError, check_date, check_release, check_site, default_prefix, load_env, normalize_prefix, today, utc_stamp
-from .progress import say
+from .progress import clear, emit, say
 
 
 def _sites(dirs: list[str], site: str | None) -> list[tuple[str, str]]:
@@ -34,7 +34,7 @@ def _root(args, fresh: bool) -> pl.Layout:
     if not fresh:
         raise ConfigError("--prefix is required: pass the root prefix that ingest printed")
     root = default_prefix()
-    print(f"prefix  {root}  (pass --prefix {root} to the next commands)")
+    emit(f"prefix  {root}  (pass --prefix {root} to the next commands)")
     return pl.Layout(root)
 
 
@@ -123,11 +123,11 @@ def run(args) -> None:
                      ledger=_run(layout))
     elif args.cmd == "verify":
         checks = pl.verify(_root(args, False), args.release, args.sites, args.date)
-        print(f"verify: all {len(checks)} checks passed")
+        emit(f"verify: all {len(checks)} checks passed")
     elif args.cmd == "release":
         out, items = pl.deliver(_root(args, False), args.release, args.expires, args.out,
                                 args.show_links, args.check)
-        print(f"manifest  {_shown(out)}  {len(items)} files, links expire in {args.expires}s")
+        emit(f"manifest  {_shown(out)}  {len(items)} files, links expire in {args.expires}s")
     elif args.cmd == "cleanup":
         layout = _root(args, False)
         runs = pl.Ledger.runs(layout.root) if args.all else args.runs
@@ -173,7 +173,7 @@ def validate(args) -> None:
 def _run(layout: pl.Layout) -> pl.Ledger:
     ledger = pl.Ledger(layout.root)
     _CURRENT.append(ledger)
-    print(f"run  {ledger.run_id}  (cleanup --prefix {layout.root} --run {ledger.run_id} deletes what this command writes)")
+    emit(f"run  {ledger.run_id}  (cleanup --prefix {layout.root} --run {ledger.run_id} deletes what this command writes)")
     return ledger
 
 
@@ -203,15 +203,15 @@ def demo(args) -> None:
                                part_mib=args.part_size_mb, ledger=ledger)
         pl.verify(layout, release, sites, date)
         out, _ = pl.deliver(layout, release, 3600, None, args.show_links, check=True)
-        print(f"manifest  {_shown(out)}")
-        print("\nfaces per file (detections summed over frames; max faces in one frame):")
+        emit(f"manifest  {_shown(out)}")
+        emit("\nfaces per file (detections summed over frames; max faces in one frame):")
         for r in rows:
-            print(f"  {r['raw_key'][len(layout.root):]:<48} {r['media']:<5}  detections {r['detections']:>4}"
-                  f"  max faces/frame {r['max_faces_per_frame']}  {r['width']}x{r['height']}"
-                  + (f" {r['fps']:g} fps {r['frames']} frames" if r["media"] == "video" else ""))
+            emit(f"  {r['raw_key'][len(layout.root):]:<48} {r['media']:<5}  detections {r['detections']:>4}"
+                 f"  max faces/frame {r['max_faces_per_frame']}  {r['width']}x{r['height']}"
+                 + (f" {r['fps']:g} fps {r['frames']} frames" if r["media"] == "video" else ""))
     finally:
         if args.keep:
-            print(f"kept: clean up later with: b2-face-anonymize cleanup --prefix {layout.root} --run {ledger.run_id}")
+            emit(f"kept: clean up later with: b2-face-anonymize cleanup --prefix {layout.root} --run {ledger.run_id}")
         elif ledger.entries():  # only what this demo wrote, never an earlier kept run
             pl.cleanup(layout, [ledger.run_id])
         else:
@@ -234,10 +234,12 @@ def main(argv: list[str] | None = None) -> int:
         print("b2-face-anonymize: starting", file=sys.stderr, flush=True)  # only a command that will do work
         run(args)
     except SampleError as e:
+        clear()
         hint = DENIED_HINT if isinstance(e, AccessDenied) else ""
         print(f"error ({e.kind}): {e}{hint}", file=sys.stderr)
         return e.exit_code
     except KeyboardInterrupt:
+        clear()
         written = [lg for lg in _CURRENT if lg.entries()]
         if written:
             lg = written[0]
