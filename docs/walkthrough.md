@@ -22,6 +22,7 @@ The four keys are described in `.env.example` and in the README section "Keys". 
 scoped to a prefix under the root you will use, so create them for that root before step 2,
 or pass a `--prefix` your keys already cover.
 New to B2? [setup-b2.md](setup-b2.md) creates the private bucket and the four keys, step by step.
+The commands below pass `--prefix "$B2_SAMPLE_ROOT"`, so export `B2_SAMPLE_ROOT` as in [setup-b2.md](setup-b2.md) in every terminal you use.
 
 Expected: `make setup` ends with `Installed ... packages`; `b2-face-anonymize --help` lists the
 subcommands `ingest`, `anonymize`, `verify`, `release`, `cleanup` and `demo`.
@@ -32,7 +33,7 @@ subcommands `ingest`, `anonymize`, `verify`, `release`, `cleanup` and `demo`.
 # Writes to B2 with the admin key: raw/<site>/<date>/<file>, one site per directory.
 # Files over 5 MiB go through a multipart upload; every file is read back and its SHA-256 checked.
 b2-face-anonymize ingest examples/raw/depot-north examples/raw/depot-south \
-  --prefix <prefix> --multipart-threshold-mb 5 --part-size-mb 5
+  --prefix "$B2_SAMPLE_ROOT" --multipart-threshold-mb 5 --part-size-mb 5
 ```
 
 stdout shows a `run  <run id>  (...)` line before the uploads: keep the id, step 6 uses it.
@@ -51,7 +52,7 @@ raw  <prefix>raw/depot-south/<date>/cam2-loading-bay.mp4  5290456 bytes  sha256 
 ```bash
 # Reads raw/ with the raw-reader key, runs deface on the CPU, writes anonymized/<release>/
 # and reports/<release>/<UTC time>.jsonl with the write-only writer key.
-b2-face-anonymize anonymize --prefix <prefix> --release first-release \
+b2-face-anonymize anonymize --prefix "$B2_SAMPLE_ROOT" --release first-release \
   --multipart-threshold-mb 5 --part-size-mb 5
 ```
 
@@ -69,7 +70,7 @@ detections over 125 frames for `cam1-entrance.mp4`, 600 over 300 frames for
 ```bash
 # Reads reports with the admin key, raw/ with the raw-reader key and the release with the
 # release key, then tries reads each key must be refused.
-b2-face-anonymize verify --prefix <prefix> --release first-release
+b2-face-anonymize verify --prefix "$B2_SAMPLE_ROOT" --release first-release
 ```
 
 Expected: every line starts with `PASS`, including `release key cannot read raw/` and
@@ -80,7 +81,7 @@ Expected: every line starts with `PASS`, including `release key cannot read raw/
 ```bash
 # Signs a GET link per anonymized file with the release key, writes the manifest
 # .local/deliveries/first-release.json (mode 600) and fetches each link to compare SHA-256.
-b2-face-anonymize release --prefix <prefix> --release first-release --check
+b2-face-anonymize release --prefix "$B2_SAMPLE_ROOT" --release first-release --check
 ```
 
 Expected: four `link` lines ending in `fetched, sha256 matches`, with the bucket shown as `<bucket>` and the query as
@@ -92,7 +93,7 @@ clip. `--show-links` prints them on stdout instead (they embed the release key i
 ```bash
 # Deletes, with the admin key, exactly the object versions that steps 2 and 3 recorded on this
 # machine under their run ids; nothing else under <prefix> is touched.
-b2-face-anonymize cleanup --prefix <prefix> --run <run id of step 2> --run <run id of step 3>
+b2-face-anonymize cleanup --prefix "$B2_SAMPLE_ROOT" --run <run id of step 2> --run <run id of step 3>
 ```
 
 Expected: `cleanup: deleted 9 object versions recorded by run <run id of step 2>, <run id of

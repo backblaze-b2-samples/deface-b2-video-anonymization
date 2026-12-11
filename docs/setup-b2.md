@@ -12,6 +12,18 @@ You need a Backblaze account with B2 Cloud Storage enabled. Below, `<bucket>` is
 name and `<root>` is the root prefix you will pass to the sample with `--prefix`, ending in a
 slash (for example `fleet-video/`).
 
+Set the root once, before you create the keys. The commands in this guide and in the
+[walkthrough](walkthrough.md) read it from the shell variable `B2_SAMPLE_ROOT`:
+
+```bash
+# Root prefix for this sample's objects. The keys below are scoped to it, so set it first;
+# export it again in any new terminal.
+export B2_SAMPLE_ROOT=deface-b2-video-anonymization/my-first-run/
+```
+
+`B2_SAMPLE_ROOT` only exists in your shell for these docs: the sample never reads it, and it
+does not go in the env file.
+
 ## 1. Create a private bucket
 
 **Web console.** Follow Backblaze's
@@ -87,19 +99,19 @@ printed only once**: copy both values into `.env` right away (step 3).
 
 ```bash
 # admin: ingest, reading reports in verify, and cleanup (deleteFiles removes exact versions).
-b2 key create --bucket <bucket> --name-prefix <root> \
+b2 key create --bucket <bucket> --name-prefix "${B2_SAMPLE_ROOT}" \
   deface-admin listBuckets,listFiles,readFiles,writeFiles,deleteFiles
 
 # raw reader: the anonymization job's only access to raw footage.
-b2 key create --bucket <bucket> --name-prefix <root>raw/ \
+b2 key create --bucket <bucket> --name-prefix "${B2_SAMPLE_ROOT}raw/" \
   deface-raw-reader listBuckets,listFiles,readFiles
 
 # writer: uploads the anonymized release and the reports; it cannot read or list.
-b2 key create --bucket <bucket> --name-prefix <root> \
+b2 key create --bucket <bucket> --name-prefix "${B2_SAMPLE_ROOT}" \
   deface-writer listBuckets,writeFiles
 
 # release: reads the anonymized release and signs the presigned links.
-b2 key create --bucket <bucket> --name-prefix <root>anonymized/ \
+b2 key create --bucket <bucket> --name-prefix "${B2_SAMPLE_ROOT}anonymized/" \
   deface-release listBuckets,listFiles,readFiles
 ```
 
@@ -167,8 +179,8 @@ history) and set:
   and the secret that `b2 key create` (or the console) printed.
 
 Leave `B2_PUBLIC_URL_BASE` commented out: this sample never uses public URLs. Then use the
-same `<root>` you scoped the keys to as `--prefix`, for example
-`b2-face-anonymize demo --prefix <root>`.
+same root you scoped the keys to as `--prefix`, for example
+`b2-face-anonymize demo --prefix "$B2_SAMPLE_ROOT"`.
 
 ## 4. Remove the keys afterwards
 
